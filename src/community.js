@@ -658,11 +658,15 @@ document.addEventListener('DOMContentLoaded', function() {
     return;
   }
 
+  var communityRefreshTimer = null;
   communityListener = window.FeltoraFirebase.listen('/community', function() {
-    communityRefresh().catch(function(error) {
-      console.error('Community refresh failed:', error);
-      communityShowStatus(communityErrorMessage(error));
-    });
+    if (communityRefreshTimer) clearTimeout(communityRefreshTimer);
+    communityRefreshTimer = setTimeout(function() {
+      communityRefresh().catch(function(error) {
+        console.error('Community refresh failed:', error);
+        communityShowStatus(communityErrorMessage(error));
+      });
+    }, 250);
   });
   communityRefresh().catch(function(error) {
     console.error('Community load failed:', error);

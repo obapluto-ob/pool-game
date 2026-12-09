@@ -440,7 +440,12 @@
       var key = MESSAGES_KEY + ':' + messageAccountKey();
       var a = JSON.parse(localStorage.getItem(key) || '{}');
       if (!a[fid]) a[fid] = [];
-      a[fid].push(msg);
+      var duplicate = a[fid].some(function(existing) {
+        return Number(existing.ts) === Number(msg.ts)
+          && (existing.text || '') === (msg.text || '')
+          && (existing.voice || '') === (msg.voice || '');
+      });
+      if (!duplicate) a[fid].push(msg);
       // cap at MSG_CAP per conversation
       if (a[fid].length > MSG_CAP) a[fid] = a[fid].slice(-MSG_CAP);
       lsSet(key, a);
@@ -571,7 +576,12 @@
     try {
       var a = JSON.parse(localStorage.getItem(FCHAT_KEY + '-msgs') || '{}');
       if (!a[roomId]) a[roomId] = [];
-      a[roomId].push(msg);
+      var duplicate = a[roomId].some(function(existing) {
+        return Number(existing.ts) === Number(msg.ts)
+          && (existing.text || '') === (msg.text || '')
+          && (existing.voice || '') === (msg.voice || '');
+      });
+      if (!duplicate) a[roomId].push(msg);
       if (a[roomId].length > 200) a[roomId] = a[roomId].slice(-200);
       localStorage.setItem(FCHAT_KEY + '-msgs', JSON.stringify(a));
     } catch(e) {}
@@ -697,6 +707,7 @@
     var text = input.value.trim();
     input.value = '';
     if (isAbusive(text)) { orionAddMessage('system', '⚠️ Please keep it respectful.'); return; }
+    text = text.replace(/^(system|assistant|user)\s*:/gim, '').trim();
     if (!unlimited) {
       usage.count++;
       writeOrionUsage(usage);
@@ -937,8 +948,8 @@
       var mine = m.from === me;
       var reactBtn = '<button class="msg-react-btn" data-ts="' + m.ts + '" data-conv="dm-' + friendId + '" title="React">&#x1F642;</button>';
       var content = m.voice
-        ? '<audio class="voice-note-player" src="' + m.voice + '" controls preload="none"></audio>'
-        : '<span>' + (m.text || '') + '</span>';
+        ? '<audio class="voice-note-player" src="' + escapePhoneHtml(m.voice) + '" controls preload="none"></audio>'
+        : '<span>' + escapePhoneHtml(m.text || '') + '</span>';
       return '<div class="phone-msg ' + (mine ? 'mine' : 'theirs') + '" data-ts="' + m.ts + '">'
         + content
         + '<time>' + new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) + '</time>'
@@ -1413,9 +1424,14 @@
     }
   }
 
-  function phoneShowView(id) {
+  var phoneViewHistory = [];
+
+  function phoneShowView(id, options) {
+    options = options || {};
     var activeView = document.querySelector('.phone-view.active');
     if (activeView && activeView.id === 'phone-camera' && id !== 'camera') stopPhoneCamera();
+    var activeId = activeView ? activeView.id.replace(/^phone-/, '') : '';
+    if (!options.replace && activeId && activeId !== id) phoneViewHistory.push(activeId);
     document.querySelectorAll('.phone-view').forEach(function(v) {
       v.classList.toggle('active', v.id === 'phone-' + id);
     });
@@ -1452,6 +1468,17 @@
         renderCommunityLikeNotifications();
       }
     }
+
+  }
+
+  function phoneNavigateBack(fallbackId) {
+    var previous = phoneViewHistory.pop();
+    if (previous && document.getElementById('phone-' + previous)) {
+      phoneShowView(previous, { replace: true });
+      return true;
+    }
+    phoneShowView(fallbackId || 'home', { replace: true });
+    return false;
   }
 
   var walletBusy = false;
@@ -2121,6 +2148,7 @@
     if (!modal || !inner || !frame) return;
     if (!inner.contains(frame)) inner.appendChild(frame);
     modal.hidden = false;
+    phoneViewHistory = [];
     var navButton = document.getElementById('lbn-phone');
     if (navButton) {
       navButton.classList.add('active');
@@ -2134,7 +2162,7 @@
     renderFChatRooms();
     initTipView();
     buildRadioList();
-    if (initialApp) phoneShowView(initialApp);
+    if (initialApp) phoneShowView(initialApp, { replace: true });
     if (initialApp === 'tip' && tipAmount) selectTipAmount(tipAmount);
   }
 
@@ -2171,6 +2199,7 @@
     var modal = document.getElementById('game-phone-modal');
     var frame = document.getElementById('phone-frame');
     if (modal) modal.hidden = true;
+    phoneViewHistory = [];
     stopPhoneCamera();
     var navButton = document.getElementById('lbn-phone');
     if (navButton) {
@@ -2206,7 +2235,8 @@
       toggleBtn.textContent = phoneOpen ? 'Feed' : 'Phone';
       if (phoneOpen) {
         updateStatusBar(); phoneUpdateProfile(); phoneRenderFeed();
-        updateWeatherWidget(); phoneShowView('home'); buildRadioList();
+        phoneViewHistory = [];
+        updateWeatherWidget(); phoneShowView('home', { replace: true }); buildRadioList();
         renderFChatRooms(); initTipView();
       }
     });
@@ -2380,11 +2410,22 @@
     voiceTarget = target;
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
       voiceChunks = [];
-      mediaRecorder = new MediaRecorder(stream);
+      var mimeType = 'audio/webm';
+      if (typeof MediaRecorder.isTypeSupported === 'function') {
+        if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mimeType = 'audio/webm;codecs=opus';
+        else if (MediaRecorder.isTypeSupported('audio/mp4')) mimeType = 'audio/mp4';
+        else if (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')) mimeType = 'audio/ogg;codecs=opus';
+      }
+      try {
+        mediaRecorder = new MediaRecorder(stream, { mimeType: mimeType });
+      } catch (error) {
+        mediaRecorder = new MediaRecorder(stream);
+      }
       mediaRecorder.ondataavailable = function(e) { if (e.data.size > 0) voiceChunks.push(e.data); };
       mediaRecorder.onstop = function() {
         stream.getTracks().forEach(function(t) { t.stop(); });
-        var blob = new Blob(voiceChunks, { type: 'audio/webm' });
+        var blobType = mediaRecorder && mediaRecorder.mimeType ? mediaRecorder.mimeType : 'audio/webm';
+        var blob = new Blob(voiceChunks, { type: blobType });
         // cap at ~500KB (about 30s)
         if (blob.size > 512000) { showToast('Voice note too long. Max ~30 seconds.'); return; }
         var reader = new FileReader();
@@ -2606,7 +2647,7 @@
         if (app === 'camera') void startPhoneCamera();
       }
       if (phoneNav) phoneShowView(phoneNav.dataset.phoneNav);
-      if (back) phoneShowView(back.dataset.back);
+      if (back) phoneNavigateBack(back.dataset.back || 'home');
       if (messageThread) {
         phoneShowView('contacts');
         renderChat(messageThread.dataset.friend);
@@ -2650,6 +2691,7 @@
         var cl = document.getElementById('phone-contacts-list');
         if (cv) cv.style.display = 'none';
         if (cl) cl.style.display = 'flex';
+        phoneNavigateBack('contacts');
       }
       if (sendBtn) {
         var input = document.getElementById('phone-chat-input');
@@ -2727,6 +2769,24 @@
     });
 
     phoneApp.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        var chatView = document.getElementById('phone-chat-view');
+        var fchatRoomView = document.getElementById('fchat-room-view');
+        if (chatView && chatView.style.display === 'flex') {
+          var chatBack = document.getElementById('phone-chat-back');
+          if (chatBack) chatBack.click();
+        } else if (fchatRoomView && fchatRoomView.style.display === 'flex') {
+          var fchatBack = document.getElementById('fchat-room-back');
+          if (fchatBack) fchatBack.click();
+        } else {
+          var activeView = document.querySelector('.phone-view.active');
+          var activeId = activeView ? activeView.id.replace(/^phone-/, '') : 'home';
+          if (activeId === 'home') closeGamePhone();
+          else phoneNavigateBack('home');
+        }
+        return;
+      }
       if (e.key !== 'Enter') return;
       var ci = document.getElementById('phone-chat-input');
       var fi = document.getElementById('fchat-input');

@@ -277,7 +277,10 @@
       else if (owned) action = '<button type="button" class="store-action" data-store-action="equip" data-item="' + item.id + '">Equip</button>';
       else if (item.price !== undefined) action = '<div class="store-actions">'
         + '<button type="button" class="store-action" data-store-action="unlock" data-item="' + item.id + '"' + (points.today < item.price ? ' disabled' : '') + '>Unlock with points</button>'
-        + '<button type="button" class="store-action wallet-store-action" data-store-action="buy-wallet" data-item="' + item.id + '"' + (!wallet.loaded || wallet.balance < item.price ? ' disabled' : '') + '>Buy with ' + item.price.toLocaleString() + ' credits</button>'
+        + (wallet.loaded && wallet.balance >= item.price
+          ? '<button type="button" class="store-action wallet-store-action" data-store-action="buy-wallet" data-item="' + item.id + '">Buy with ' + item.price.toLocaleString() + ' credits</button>'
+          : '<button type="button" class="store-action wallet-store-action" data-store-action="topup-for-item" data-item="' + item.id + '" data-price="' + item.price + '">Top up to buy (' + item.price.toLocaleString() + ' credits)</button>'
+        )
         + '</div>';
       else action = '<button type="button" class="store-action" data-store-action="tip" data-tier="' + item.tipTier + '">Tip to unlock</button>';
       return '<article class="store-card' + (equippedNow ? ' is-equipped' : '') + '">'
@@ -454,6 +457,25 @@
           if (window.FeltoraPhone && window.FeltoraPhone.notify) window.FeltoraPhone.notify(error.message);
           render();
         });
+      }
+      else if (button.dataset.storeAction === 'topup-for-item' && item) {
+        // not enough credits — open wallet top-up with suggested amount
+        var price = Number(button.dataset.price) || item.price;
+        var wallet = currentWallet();
+        var needed = Math.max(0, price - wallet.balance);
+        // 10 credits = KSh 1, round up to nearest 100
+        var suggestedKes = Math.max(100, Math.ceil(needed / 10 / 100) * 100);
+        if (window.FeltoraPhone) {
+          window.FeltoraPhone.openApp('mpesa');
+          // pre-fill the top-up amount after a short delay for the view to render
+          setTimeout(function() {
+            var amountInput = document.getElementById('wallet-topup-amount');
+            if (amountInput) amountInput.value = suggestedKes;
+            var topupPanel = document.getElementById('wallet-topup-panel');
+            if (topupPanel) topupPanel.hidden = false;
+            if (window.FeltoraPhone.notify) window.FeltoraPhone.notify('You need ' + price.toLocaleString() + ' credits to buy ' + item.name + '. Top up KSh ' + suggestedKes + ' to continue.');
+          }, 300);
+        }
       }
       else if (button.dataset.storeAction === 'equip' && item) equip(item);
       else if (button.dataset.storeAction === 'tip') openTip(Number(button.dataset.tier));

@@ -65,13 +65,13 @@
     es.addEventListener('put', function(e) {
       try {
         var payload = JSON.parse(e.data);
-        onData(payload.data, payload.path);
+        onData(payload.data, payload.path, 'put');
       } catch(err) {}
     });
     es.addEventListener('patch', function(e) {
       try {
         var payload = JSON.parse(e.data);
-        onData(payload.data, payload.path);
+        onData(payload.data, payload.path, 'patch');
       } catch(err) {}
     });
     es.onerror = function() {
@@ -155,7 +155,7 @@
           try {
             var payload = JSON.parse(event.data);
             errorReported = false;
-            onData(payload.data, payload.path);
+            onData(payload.data, payload.path, eventName);
           } catch (error) {
             console.error('Private message update could not be read:', error);
           }
@@ -185,10 +185,27 @@
     }
     var closed = false;
     var listener = null;
+    var messageState = {};
     dmTargetIdentity(toUser).then(function(target) {
       if (closed) return;
-      listener = fbListenAuthenticated('/messages/' + dmRoomId(auth.uid(), target.uid), function(data) {
-        onMessages(sortedMessages(data));
+      listener = fbListenAuthenticated('/messages/' + dmRoomId(auth.uid(), target.uid), function(data, path, eventName) {
+        var cleanPath = typeof path === 'string' ? path.replace(/^\/+|\/+$/g, '') : '';
+        if (data === null) {
+          if (!cleanPath) messageState = {};
+          else delete messageState[cleanPath.split('/')[0]];
+        } else if (!cleanPath || cleanPath === '/') {
+          if (eventName === 'put') messageState = data && typeof data === 'object' ? Object.assign({}, data) : {};
+          else if (data && typeof data === 'object') Object.assign(messageState, data);
+        } else {
+          var key = cleanPath.split('/')[0];
+          if (eventName === 'put') messageState[key] = data;
+          else if (data && typeof data === 'object') {
+            messageState[key] = messageState[key] && typeof messageState[key] === 'object'
+              ? Object.assign({}, messageState[key], data)
+              : data;
+          }
+        }
+        onMessages(sortedMessages(messageState));
       }, onError);
     }).catch(function(error) {
       if (!closed && onError) onError(error);
@@ -225,8 +242,25 @@
   }
 
   function fbListenFChat(roomId, onMessages) {
-    return fbListen('/fchat/' + roomId + '/messages', function(data) {
-      onMessages(sortedFChatMessages(data));
+    var messageState = {};
+    return fbListen('/fchat/' + roomId + '/messages', function(data, path, eventName) {
+      var cleanPath = typeof path === 'string' ? path.replace(/^\/+|\/+$/g, '') : '';
+      if (data === null) {
+        if (!cleanPath) messageState = {};
+        else delete messageState[cleanPath.split('/')[0]];
+      } else if (!cleanPath) {
+        if (eventName === 'put') messageState = data && typeof data === 'object' ? Object.assign({}, data) : {};
+        else if (data && typeof data === 'object') Object.assign(messageState, data);
+      } else {
+        var key = cleanPath.split('/')[0];
+        if (eventName === 'put') messageState[key] = data;
+        else if (data && typeof data === 'object') {
+          messageState[key] = messageState[key] && typeof messageState[key] === 'object'
+            ? Object.assign({}, messageState[key], data)
+            : data;
+        }
+      }
+      onMessages(sortedFChatMessages(messageState));
     });
   }
 

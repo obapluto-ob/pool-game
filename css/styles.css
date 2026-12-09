@@ -5086,9 +5086,17 @@ h1 {
     background: var(--bg);
   }
 
+  .game-phone-modal-inner .phone-notch {
+    display: none;
+  }
+
   .game-phone-modal-inner .phone-screen {
     margin: 5px;
     border-radius: 34px;
+  }
+
+  .game-phone-modal-inner .phone-status-bar {
+    padding-top: 10px;
   }
 
   .game-phone-modal-close {
@@ -6073,5 +6081,19 @@ h1 {
   .lobby-bottom-nav { width: 100%; border-radius: 0; }
   .game-phone-modal-inner .phone-frame {
     height: 100%;
+  }
+}
+
+@media (min-width: 601px) and (max-height: 650px) {
+  .game-phone-modal-inner .phone-frame {
+    width: 240px;
+    height: 480px;
+  }
+}
+
+@media (min-width: 601px) and (max-height: 560px) {
+  .game-phone-modal-inner .phone-frame {
+    width: 210px;
+    height: 420px;
   }
 }

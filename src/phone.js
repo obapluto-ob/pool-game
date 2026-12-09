@@ -11,190 +11,6 @@
   var walletActivityLoading = false;
   var communityNotificationLoading = false;
   var communityNotificationPromise = null;
-  var PAYSTACK_KEY = 'pk_live_843fc3c7f2b2b12acf9de27e102dcb8ab3229136';
-  var userCountry = 'KE'; // default Kenya, updated by geo fetch
-
-  // ── Geo detection (ipapi.co — free, no key, 1000/day) ────────────
-  function detectCountry() {
-    fetch('https://ipapi.co/json/')
-      .then(function(r) { return r.json(); })
-      .then(function(d) {
-        userCountry = d.country_code || 'KE';
-        rebuildTipUI();
-      }).catch(function() {
-        rebuildTipUI(); // still build with default KE
-      });
-  }
-
-  // Rebuild the entire tip UI for the detected country
-  function rebuildTipUI() {
-    var cfg = getGeoConfig(userCountry);
-    selectedTipAmt = 0;
-
-    // Update preset buttons
-    var amtBtns = document.querySelectorAll('.phone-tip-amt');
-    amtBtns.forEach(function(btn, i) {
-      var preset = cfg.presets[i];
-      if (!preset) return;
-      btn.dataset.amount = preset.amount;
-      btn.classList.remove('active');
-      var emojiEl = btn.querySelector('.tip-amt-emoji');
-      var valEl   = btn.querySelector('.tip-amt-val');
-      var lblEl   = btn.querySelector('.tip-amt-label');
-      if (emojiEl) emojiEl.textContent = preset.emoji;
-      if (valEl)   valEl.textContent   = cfg.symbol + ' ' + preset.amount.toLocaleString();
-      if (lblEl)   lblEl.textContent   = preset.label;
-    });
-
-    // Update display
-    var display = document.getElementById('tip-amount-display');
-    if (display) display.textContent = '—';
-
-    // Update pay button methods label
-    var payBtn = document.getElementById('phone-tip-pay');
-    if (payBtn) {
-      var methodsEl = payBtn.querySelector('.tip-pay-methods');
-      if (methodsEl) methodsEl.textContent = cfg.label;
-    }
-
-    // Update custom input min
-    var custom = document.getElementById('tip-custom-amount');
-    if (custom) {
-      custom.min = cfg.minAmount;
-      custom.placeholder = 'Custom amount (' + cfg.symbol + ')';
-    }
-
-    // Reset tipInitDone so initTipView re-binds with new amounts
-    tipInitDone = false;
-    initTipView();
-  }
-
-  // Full geo config — currency, channels, preset amounts, labels
-  var GEO_CONFIG = {
-    KE: { currency:'KES', symbol:'KES', channels:['card','mobile_money','bank'],
-          label:'M-Pesa · Card · Bank',
-          presets:[
-            { amount:50,   emoji:'☕', label:'Coffee' },
-            { amount:200,  emoji:'🍕', label:'Pizza slice' },
-            { amount:500,  emoji:'🍺', label:'Round of drinks' },
-            { amount:1000, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 10 },
-    NG: { currency:'NGN', symbol:'₦', channels:['card','bank','ussd'],
-          label:'Card · Bank · USSD',
-          presets:[
-            { amount:500,   emoji:'☕', label:'Coffee' },
-            { amount:2000,  emoji:'🍕', label:'Pizza slice' },
-            { amount:5000,  emoji:'🍺', label:'Round of drinks' },
-            { amount:10000, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 100 },
-    GH: { currency:'GHS', symbol:'GH₵', channels:['card','mobile_money'],
-          label:'Card · Mobile Money',
-          presets:[
-            { amount:5,   emoji:'☕', label:'Coffee' },
-            { amount:20,  emoji:'🍕', label:'Pizza slice' },
-            { amount:50,  emoji:'🍺', label:'Round of drinks' },
-            { amount:100, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 1 },
-    ZA: { currency:'ZAR', symbol:'R', channels:['card','bank'],
-          label:'Card · Bank',
-          presets:[
-            { amount:20,  emoji:'☕', label:'Coffee' },
-            { amount:80,  emoji:'🍕', label:'Pizza slice' },
-            { amount:200, emoji:'🍺', label:'Round of drinks' },
-            { amount:500, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 5 },
-    TZ: { currency:'TZS', symbol:'TSh', channels:['card','mobile_money'],
-          label:'Card · Mobile Money',
-          presets:[
-            { amount:2000,  emoji:'☕', label:'Coffee' },
-            { amount:8000,  emoji:'🍕', label:'Pizza slice' },
-            { amount:20000, emoji:'🍺', label:'Round of drinks' },
-            { amount:50000, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 500 },
-    UG: { currency:'UGX', symbol:'USh', channels:['card','mobile_money'],
-          label:'Card · Mobile Money',
-          presets:[
-            { amount:5000,   emoji:'☕', label:'Coffee' },
-            { amount:20000,  emoji:'🍕', label:'Pizza slice' },
-            { amount:50000,  emoji:'🍺', label:'Round of drinks' },
-            { amount:100000, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 1000 },
-    US: { currency:'USD', symbol:'$', channels:['card'],
-          label:'Card · Apple Pay · Google Pay',
-          presets:[
-            { amount:1,  emoji:'☕', label:'Coffee' },
-            { amount:5,  emoji:'🍕', label:'Pizza slice' },
-            { amount:10, emoji:'🍺', label:'Round of drinks' },
-            { amount:25, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 1 },
-    GB: { currency:'GBP', symbol:'£', channels:['card'],
-          label:'Card · Apple Pay · Google Pay',
-          presets:[
-            { amount:1,  emoji:'☕', label:'Coffee' },
-            { amount:4,  emoji:'🍕', label:'Pizza slice' },
-            { amount:8,  emoji:'🍺', label:'Round of drinks' },
-            { amount:20, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 1 },
-    EU: { currency:'EUR', symbol:'€', channels:['card'],
-          label:'Card · Apple Pay · Google Pay',
-          presets:[
-            { amount:1,  emoji:'☕', label:'Coffee' },
-            { amount:5,  emoji:'🍕', label:'Pizza slice' },
-            { amount:10, emoji:'🍺', label:'Round of drinks' },
-            { amount:20, emoji:'👑', label:'Legend tier' }
-          ],
-          minAmount: 1 }
-  };
-
-  // EU countries
-  var EU_COUNTRIES = ['DE','FR','IT','ES','NL','BE','AT','PT','FI','IE','GR','LU','SK','SI','EE','LV','LT','MT','CY'];
-
-  function getGeoConfig(country) {
-    if (GEO_CONFIG[country]) return GEO_CONFIG[country];
-    if (EU_COUNTRIES.indexOf(country) !== -1) return GEO_CONFIG['EU'];
-    // other Africa — use USD with mobile_money
-    var africa = ['RW','ET','SN','CI','CM','MZ','ZM','MW','BW','NA','SZ'];
-    if (africa.indexOf(country) !== -1) return {
-      currency:'USD', symbol:'$', channels:['card','mobile_money'],
-      label:'Card · Mobile Money',
-      presets:[
-        { amount:1, emoji:'☕', label:'Coffee' },
-        { amount:5, emoji:'🍕', label:'Pizza slice' },
-        { amount:10, emoji:'🍺', label:'Round of drinks' },
-        { amount:25, emoji:'👑', label:'Legend tier' }
-      ],
-      minAmount: 1
-    };
-    // rest of world — card only
-    return GEO_CONFIG['US'];
-  }
-
-  // kept for backward compat
-  function getTipPaymentMethods(country) {
-    var cfg = getGeoConfig(country);
-    return { currency: cfg.currency, channels: cfg.channels, label: cfg.label };
-  }
-
-  // Thank you messages based on tip size (in USD equivalent tiers)
-  function getThankyouMessage(amount, currency, symbol) {
-    // normalize to rough USD for tier comparison
-    var usdRates = { KES:0.0077, NGN:0.00065, GHS:0.068, ZAR:0.054, TZS:0.00038, UGX:0.00027, USD:1, GBP:1.27, EUR:1.09 };
-    var rate = usdRates[currency] || 1;
-    var usd = amount * rate;
-    if (usd < 1)  return { emoji:'☕', msg:'Even a coffee means the world. Thank you for keeping FELTORA alive!' };
-    if (usd < 5)  return { emoji:'🍕', msg:'That pizza slice just funded a new feature. Seriously, thank you!' };
-    if (usd < 15) return { emoji:'🍺', msg:'A round of drinks! You are the reason FELTORA keeps getting better. Legend.' };
-    if (usd < 30) return { emoji:'👑', msg:'You just became FELTORA royalty. This tip covers a whole month of server costs. Thank you!' };
-    return { emoji:'🏆', msg:'This is unreal. You are an absolute legend. FELTORA exists because of people like you. Thank you from the bottom of my heart.' };
-  }
 
   var KENYA_STATIONS = [
     { name: 'Kameme FM', url: 'https://kamemefm-atunwadigital.streamguys1.com/kamemefm', emoji: '🎵' },
@@ -514,10 +330,22 @@
       if (!r[convId]) r[convId] = {};
       var key = String(msgTs);
       if (!r[convId][key]) r[convId][key] = {};
-      var me = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'Guest';
+      var auth = window.FeltoraAuth;
+      var me = auth && (auth.uid() || auth.currentUser()) || 'Guest';
       r[convId][key][me] = emoji;
       lsSet(REACTIONS_KEY, r);
-    } catch(e) {}
+      if (auth && auth.uid() && window.FeltoraFirebase) {
+        window.FeltoraFirebase.addReaction(convId, msgTs, emoji).catch(function(error) {
+          console.error('Message reaction could not be synced:', error);
+          showToast(error.message || 'Your reaction could not be synced.');
+        });
+      } else {
+        showToast('Sign in to sync message reactions.');
+      }
+    } catch(error) {
+      console.error('Message reaction could not be saved:', error);
+      showToast('Your reaction could not be saved.');
+    }
   }
 
   // ── Orion history persistence ────────────────────────────────────
@@ -1059,12 +887,31 @@
 
   // ── Report system ────────────────────────────────────────────────
   function reportUser(fromUser, text) {
-    try {
-      var reports = JSON.parse(localStorage.getItem(REPORTS_KEY) || '[]');
-      reports.push({ from: fromUser, text: text, ts: Date.now(), reporter: (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'Guest' });
-      localStorage.setItem(REPORTS_KEY, JSON.stringify(reports));
-    } catch(e) {}
-    showToast('Report submitted. Thank you for keeping FELTORA safe.');
+    var auth = window.FeltoraAuth;
+    if (!auth || !auth.uid() || !window.FeltoraFirebase) {
+      showToast('Sign in to submit a private safety report.');
+      return;
+    }
+    var report = {
+      from: String(fromUser || 'Player').slice(0, 40),
+      text: String(text || '').slice(0, 500),
+      ts: Date.now(),
+      reporter: auth.currentUser(),
+      reporterUid: auth.uid()
+    };
+    window.FeltoraFirebase.push('/reports', report).then(function() {
+      try {
+        var reports = JSON.parse(localStorage.getItem(REPORTS_KEY) || '[]');
+        reports.push(report);
+        localStorage.setItem(REPORTS_KEY, JSON.stringify(reports.slice(-50)));
+      } catch(error) {
+        console.error('Safety report was sent but could not be cached locally:', error);
+      }
+      showToast('Private report submitted. Thank you for helping keep FELTORA safe.');
+    }).catch(function(error) {
+      console.error('Safety report could not be submitted:', error);
+      showToast(error.message || 'Report could not be submitted. Please try again.');
+    });
   }
 
   function showToast(msg) {
@@ -1074,146 +921,6 @@
     document.body.appendChild(t);
     setTimeout(function() { if (t.parentNode) t.parentNode.removeChild(t); }, 3500);
   }
-
-
-  // ── Paystack tip ─────────────────────────────────────────────────
-  var selectedTipAmt = 0;
-
-  var tipInitDone = false;
-  var tipViewTemplate = null;
-  function initTipView() {
-    if (tipInitDone) return;
-    tipInitDone = true;
-    var tipView = document.getElementById('phone-tip-view-inner');
-    if (tipView && tipViewTemplate === null) tipViewTemplate = tipView.innerHTML;
-
-    // Remove old listeners by cloning nodes
-    document.querySelectorAll('.phone-tip-amt').forEach(function(btn) {
-      var fresh = btn.cloneNode(true);
-      btn.parentNode.replaceChild(fresh, btn);
-    });
-    var customOld = document.getElementById('tip-custom-amount');
-    if (customOld) {
-      var customFresh = customOld.cloneNode(true);
-      customOld.parentNode.replaceChild(customFresh, customOld);
-    }
-    var payOld = document.getElementById('phone-tip-pay');
-    if (payOld) {
-      var payFresh = payOld.cloneNode(true);
-      payOld.parentNode.replaceChild(payFresh, payOld);
-    }
-
-    document.querySelectorAll('.phone-tip-amt').forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        document.querySelectorAll('.phone-tip-amt').forEach(function(b) { b.classList.remove('active'); });
-        btn.classList.add('active');
-        selectedTipAmt = Number(btn.dataset.amount);
-        var custom = document.getElementById('tip-custom-amount');
-        if (custom) custom.value = '';
-        updateTipDisplay(selectedTipAmt);
-      });
-    });
-
-    var custom = document.getElementById('tip-custom-amount');
-    if (custom) custom.addEventListener('input', function() {
-      var v = Number(custom.value);
-      if (v > 0) {
-        document.querySelectorAll('.phone-tip-amt').forEach(function(b) { b.classList.remove('active'); });
-        selectedTipAmt = v;
-        updateTipDisplay(v);
-      }
-    });
-
-    var payBtn = document.getElementById('phone-tip-pay');
-    if (!payBtn) return;
-    payBtn.addEventListener('click', function() {
-      var cfg = getGeoConfig(userCountry);
-      var emailEl = document.getElementById('tip-email');
-      var amount = selectedTipAmt;
-      var email = emailEl ? emailEl.value.trim() : '';
-      if (!Number.isFinite(amount) || amount < cfg.minAmount) {
-        showToast('Pick an amount first.'); return;
-      }
-      if (!email || email.indexOf('@') === -1) {
-        showToast('Enter your email for the receipt.'); return;
-      }
-      if (typeof PaystackPop === 'undefined') {
-        showToast('Loading payment...');
-        var s = document.createElement('script');
-        s.src = 'https://js.paystack.co/v2/inline.js';
-        s.onload = function() { triggerPaystack(amount, email); };
-        document.head.appendChild(s);
-        return;
-      }
-      triggerPaystack(amount, email);
-    });
-  }
-
-  function updateTipDisplay(amount) {
-    var cfg = getGeoConfig(userCountry);
-    var display = document.getElementById('tip-amount-display');
-    if (display) display.textContent = cfg.symbol + ' ' + Number(amount).toLocaleString(undefined, { maximumFractionDigits: 2 });
-  }
-
-  function refreshVerifiedSupporter(uid, attempt) {
-    var auth = window.FeltoraAuth;
-    if (!auth || !uid || auth.uid() !== uid) return;
-    auth.refreshProfile().then(function(profile) {
-      if (profile && profile.supporter) {
-        if (typeof updateProgressionDisplay === 'function') updateProgressionDisplay(profile);
-        buildRadioList();
-        updateOrionLimit();
-        if (window.FeltoraStore) window.FeltoraStore.render();
-        if (window.FeltoraCommunity) {
-          window.FeltoraCommunity.refresh().catch(function(error) {
-            console.error('Supporter badge could not refresh in the community feed:', error);
-          });
-        }
-        return;
-      }
-      if (attempt < 5) setTimeout(function() { refreshVerifiedSupporter(uid, attempt + 1); }, 1500);
-    }).catch(function(error) {
-      console.error('Paid supporter status could not be refreshed:', error);
-    });
-  }
-
-  function verifyTipPayment(reference) {
-    var headers = { 'Content-Type': 'application/json' };
-    var auth = window.FeltoraAuth;
-    var token = auth && auth.uid && auth.uid() && auth.getIdToken ? auth.getIdToken() : Promise.resolve(null);
-    return Promise.resolve(token).then(function(idToken) {
-      if (idToken) headers.Authorization = 'Bearer ' + idToken;
-      return fetch('/api/wallet', {
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify({ action: 'verify-tip', reference: reference })
-      });
-    }).then(function(response) {
-      return response.json().catch(function() { return {}; }).then(function(result) {
-        if (!response.ok || !result.verified) {
-          throw new Error(result.error || 'Paystack has not verified this tip yet.');
-        }
-        return result;
-      });
-    });
-  }
-
-  function triggerPaystack(amount, email) {
-    var cfg = getGeoConfig(userCountry);
-    showToast('Opening secure checkout...');
-    window.FeltoraStore.walletAction('initialize-tip', {
-      amount: amount,
-      currency: cfg.currency,
-      email: email,
-      callbackUrl: window.location.origin + window.location.pathname
-    }).then(function(result) {
-      if (!result.authorizationUrl) throw new Error('Paystack did not return a checkout link.');
-      window.location.assign(result.authorizationUrl);
-    }).catch(function(error) {
-      showToast(error.message || 'Could not open checkout. Try again.');
-    });
-  }
-
   // ── Profile & Feed ───────────────────────────────────────────────
   function phoneUpdateProfile() {
     var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
@@ -2037,23 +1744,7 @@
     var params = new URLSearchParams(window.location.search);
     var reference = params.get('reference') || params.get('trxref');
 
-    // tip return
-    if (params.get('tip') === 'return' && reference && window.FeltoraStore) {
-      openGamePhone('tip');
-      showToast('Verifying your tip payment...');
-      verifyTipPayment(reference).then(function() {
-        var uid = window.FeltoraAuth && window.FeltoraAuth.uid();
-        if (uid) refreshVerifiedSupporter(uid, 0);
-        showToast('🎉 Tip verified. Thank you for supporting FELTORA!');
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }).catch(function(error) {
-        showToast('Payment not verified yet. Keep ref: ' + reference);
-      });
-      return;
-    }
-
     if (params.get('wallet') !== 'return') return;
-    var reference = params.get('reference') || params.get('trxref');
     if (!reference || walletReturnPromise || !window.FeltoraStore) return;
     walletReturnPromise = Promise.resolve();
     openGamePhone('mpesa');
@@ -2141,7 +1832,7 @@
   }
 
   // -- Floating FAB
-  function openGamePhone(initialApp, tipAmount) {
+  function openGamePhone(initialApp) {
     var modal = document.getElementById('game-phone-modal');
     var inner = document.getElementById('game-phone-modal-inner');
     var frame = document.getElementById('phone-frame');
@@ -2160,27 +1851,12 @@
     updateWeatherWidget();
     buildRadioList();
     renderFChatRooms();
-    initTipView();
     buildRadioList();
     if (initialApp) phoneShowView(initialApp, { replace: true });
-    if (initialApp === 'tip' && tipAmount) selectTipAmount(tipAmount);
   }
 
-  function selectTipAmount(amount) {
-    selectedTipAmt = Number(amount) || 0;
-    var matched = false;
-    document.querySelectorAll('.phone-tip-amt').forEach(function(button) {
-      var selected = Number(button.dataset.amount) === selectedTipAmt;
-      button.classList.toggle('active', selected);
-      matched = matched || selected;
-    });
-    var custom = document.getElementById('tip-custom-amount');
-    if (custom) custom.value = matched ? '' : String(selectedTipAmt);
-    updateTipDisplay(selectedTipAmt);
-  }
-
-  function openPhoneApp(app, tipAmount) {
-    openGamePhone(app, tipAmount);
+  function openPhoneApp(app) {
+    openGamePhone(app);
   }
 
   function openPrivateChat(username) {
@@ -2237,7 +1913,7 @@
         updateStatusBar(); phoneUpdateProfile(); phoneRenderFeed();
         phoneViewHistory = [];
         updateWeatherWidget(); phoneShowView('home', { replace: true }); buildRadioList();
-        renderFChatRooms(); initTipView();
+        renderFChatRooms();
       }
     });
   }
@@ -2401,13 +2077,14 @@
   // ── Voice notes (MediaRecorder → base64) ────────────────────────
   var mediaRecorder = null;
   var voiceChunks = [];
-  var voiceTarget = null; // { type: 'dm'|'fchat', id: string }
-
   function startVoiceNote(target) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (!window.FeltoraAuth || !window.FeltoraAuth.uid()) {
+      showToast('Sign in to send a voice note.');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder !== 'function') {
       showToast('Voice notes not supported on this browser.'); return;
     }
-    voiceTarget = target;
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
       voiceChunks = [];
       var mimeType = 'audio/webm';
@@ -2419,7 +2096,14 @@
       try {
         mediaRecorder = new MediaRecorder(stream, { mimeType: mimeType });
       } catch (error) {
-        mediaRecorder = new MediaRecorder(stream);
+        try {
+          mediaRecorder = new MediaRecorder(stream);
+        } catch (fallbackError) {
+          stream.getTracks().forEach(function(track) { track.stop(); });
+          console.error('Voice recording could not start:', fallbackError);
+          showToast('This browser could not start voice recording.');
+          return;
+        }
       }
       mediaRecorder.ondataavailable = function(e) { if (e.data.size > 0) voiceChunks.push(e.data); };
       mediaRecorder.onstop = function() {
@@ -2433,22 +2117,24 @@
           var base64 = reader.result;
           var me = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'You';
           var msg = { from: me, voice: base64, text: '', ts: Date.now() };
-          var convId = (voiceTarget.type === 'dm' ? 'dm-' : 'fchat-') + voiceTarget.id;
-          if (window.FeltoraFirebase) {
-            window.FeltoraFirebase.saveVoiceNote(convId, base64, me).catch(function(error) {
-              console.error('Voice message could not be sent:', error);
-              showToast(error.message || 'Voice message could not be sent.');
-            });
+          var convId = (target.type === 'dm' ? 'dm-' : 'fchat-') + target.id;
+          if (!window.FeltoraFirebase || !window.FeltoraAuth || !window.FeltoraAuth.uid()) {
+            showToast('Sign in to send a voice note.');
+            return;
           }
-          // also save locally for instant playback
-          if (voiceTarget.type === 'dm') {
-            saveMessage(voiceTarget.id, msg);
-            renderChat(voiceTarget.id);
-          } else {
-            saveFChatMessage(voiceTarget.id, msg);
-            renderFChatMessages(voiceTarget.id);
-          }
-          showToast('Voice note sent!');
+          window.FeltoraFirebase.saveVoiceNote(convId, base64, me, msg.ts).then(function() {
+            if (target.type === 'dm') {
+              saveMessage(target.id, msg);
+              renderChat(target.id);
+            } else {
+              saveFChatMessage(target.id, msg);
+              renderFChatMsgList(getFChatMessages(target.id), target.id);
+            }
+            showToast('Voice note sent!');
+          }).catch(function(error) {
+            console.error('Voice message could not be sent:', error);
+            showToast(error.message || 'Voice message could not be sent.');
+          });
         };
         reader.readAsDataURL(blob);
       };
@@ -2632,7 +2318,6 @@
       var cameraStart = e.target.closest('#phone-camera-start');
       var cameraCapture = e.target.closest('#phone-camera-capture');
       var weatherLocate = e.target.closest('#phone-weather-locate');
-      var orionTip = e.target.closest('#orion-tip-button');
 
       if (icon) {
         var app = icon.dataset.open;
@@ -2642,7 +2327,6 @@
         if (app === 'feltorachat') renderFChatRooms();
         if (app === 'orion') initOrion();
         if (app === 'settings') { phoneUpdateProfile(); initPhoneSettings(); }
-        if (app === 'tip') initTipView();
         phoneShowView(app);
         if (app === 'camera') void startPhoneCamera();
       }
@@ -2655,7 +2339,6 @@
       if (cameraStart) void startPhoneCamera();
       if (cameraCapture) capturePhonePhoto();
       if (weatherLocate) fetchLocalWeather();
-      if (orionTip && window.FeltoraStore) window.FeltoraStore.openTip(1);
       if (tab) {
         var tabId = tab.dataset.tab;
         document.querySelectorAll('.pft-tab').forEach(function(t) { t.classList.remove('active'); });
@@ -2678,10 +2361,7 @@
         }
       }
       if (stationBtn) {
-        if (stationBtn.dataset.locked === 'true') {
-          showToast('Tip KES 50+ to unlock all radio stations.');
-          if (window.FeltoraStore) window.FeltoraStore.openTip(1);
-        } else playStation(radioStationFor(stationBtn.dataset.name) || {
+        playStation(radioStationFor(stationBtn.dataset.name) || {
           name: stationBtn.dataset.name, url: stationBtn.dataset.url
         });
       }
@@ -2698,7 +2378,11 @@
         var chatView = document.getElementById('phone-chat-view');
         if (!input || !input.value.trim() || !chatView) return;
         var txt = input.value.trim();
-        if (isAbusive(txt)) { showToast('Keep it respectful please.'); return; }
+        if (isAbusive(txt)) {
+          showToast('Message blocked: this wording was recently blocked under our respectful-chat guidelines. Please edit it before sending.');
+          input.focus();
+          return;
+        }
         var me = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'You';
         var chatMessages = document.getElementById('phone-chat-messages');
         if (chatMessages) hideTypingIndicator(chatMessages);
@@ -2735,22 +2419,33 @@
         var rv = document.getElementById('fchat-room-view');
         if (!inp || !inp.value.trim() || !rv) return;
         var txt2 = inp.value.trim();
-        if (isAbusive(txt2)) { showToast('Keep it respectful please.'); return; }
-        var me2 = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'Guest';
+        if (isAbusive(txt2)) {
+          showToast('That message was blocked because it does not meet our respectful-chat guidelines. Please edit it and try again.');
+          inp.focus();
+          return;
+        }
+        var me2 = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || '';
+        if (!me2 || !window.FeltoraAuth.uid()) {
+          showToast('Sign in to send messages in FeltoraChat.');
+          return;
+        }
+        if (!window.FeltoraFirebase) {
+          showToast('FeltoraChat is unavailable right now. Check your connection and try again.');
+          return;
+        }
         var msg2 = { from: me2, text: txt2, ts: Date.now() };
-        inp.value = '';
-        if (window.FeltoraFirebase) {
-          window.FeltoraFirebase.sendFChat(rv.dataset.room, msg2).catch(function() {
-            saveFChatMessage(rv.dataset.room, msg2);
-            renderFChatMessages(rv.dataset.room);
-          });
-          // optimistic local render
+        fchatSend.disabled = true;
+        window.FeltoraFirebase.sendFChat(rv.dataset.room, msg2).then(function() {
+          inp.value = '';
           saveFChatMessage(rv.dataset.room, msg2);
           renderFChatMsgList(getFChatMessages(rv.dataset.room), rv.dataset.room);
-        } else {
-          saveFChatMessage(rv.dataset.room, msg2);
-          renderFChatMessages(rv.dataset.room);
-        }
+          renderFChatRooms();
+        }).catch(function(error) {
+          console.error('FeltoraChat message could not be sent:', error);
+          showToast(error.message || 'Message could not be sent. Check your connection and try again.');
+        }).finally(function() {
+          fchatSend.disabled = false;
+        });
       }
       if (fchatVoice) {
         var rv2 = document.getElementById('fchat-room-view');
@@ -2801,7 +2496,6 @@
   document.addEventListener('DOMContentLoaded', function() {
     initBattery();
     fetchWeather();
-    detectCountry();
     updateStatusBar();
     initGameFAB();
     initCommunityToggle();
@@ -2827,10 +2521,6 @@
     openChat: openPrivateChat,
     showToast: showToast,
     notify: showToast,
-    getPaymentConfig: function() {
-      var config = getGeoConfig(userCountry);
-      return { currency: config.currency, symbol: config.symbol };
-    },
     startVoiceNote: startVoiceNote,
     stopVoiceNote: stopVoiceNote
   };

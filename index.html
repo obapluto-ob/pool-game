@@ -425,6 +425,9 @@
         <div class="player-card active" id="player-card-0">
           <div class="player-meta">
             <div class="player-avatar-wrap">
+              <svg class="turn-timer-ring" viewBox="0 0 44 44" aria-hidden="true">
+                <circle cx="22" cy="22" r="19" pathLength="120"></circle>
+              </svg>
               <div class="player-avatar" data-avatar-display="player-0" aria-hidden="true"></div>
             </div>
             <div class="player-identity">
@@ -444,6 +447,9 @@
         <div class="player-card" id="player-card-1">
           <div class="player-meta">
             <div class="player-avatar-wrap">
+              <svg class="turn-timer-ring" viewBox="0 0 44 44" aria-hidden="true">
+                <circle cx="22" cy="22" r="19" pathLength="120"></circle>
+              </svg>
               <div class="player-avatar" data-avatar-display="player-1" aria-hidden="true"></div>
             </div>
             <div class="player-identity">
@@ -484,6 +490,8 @@
             <span class="aim-label">AIM</span>
             <button class="aim-btn" id="aim-right" type="button" aria-label="Aim right">▸</button>
           </div>
+          <button class="ghost-btn" id="zoom-toggle" type="button" aria-pressed="false">Zoom 1×</button>
+          <button class="ghost-btn" id="spin-toggle" type="button" aria-expanded="false" aria-controls="spin-panel">Spin</button>
           <button class="ghost-btn sound-btn" id="music-toggle" type="button" data-music-toggle aria-pressed="false">♪ Off</button>
           <button class="ghost-btn voice-btn" id="voice-toggle-btn" type="button" hidden data-active="false" data-muted="true" aria-pressed="false">🎙 Mic</button>
           <button class="ghost-btn view-3d-btn" id="toggle-3d" type="button" aria-pressed="false" title="Toggle 3D view">3D</button>
@@ -503,7 +511,22 @@
           <button class="ghost-btn" id="back-to-lobby" type="button">Leave</button>
         </div>
       </div>
+      <div class="spin-panel" id="spin-panel" hidden>
+        <div class="spin-panel-heading">
+          <strong>Cue-ball contact</strong>
+          <button type="button" id="spin-close" aria-label="Close cue-ball contact control">×</button>
+        </div>
+        <p>Drag the marker to set sidespin and follow or draw.</p>
+        <div class="cue-ball-map" id="cue-ball-map" role="group" tabindex="0"
+             aria-label="Cue-ball contact point. Drag the marker or use the arrow keys.">
+          <span class="cue-ball-map-marker" id="cue-ball-map-marker"></span>
+        </div>
+        <button type="button" class="spin-reset" id="spin-reset">Center hit</button>
+      </div>
       <output class="game-feedback" id="game-feedback" aria-live="polite"></output>
+      <div class="foul-flash" id="foul-flash" role="status" aria-live="assertive" hidden>
+        <strong>FOUL</strong><span>Ball in Hand</span>
+      </div>
       <!-- Floating phone button -->
       <button id="game-phone-fab" class="game-phone-fab" type="button" title="Open phone" aria-label="Open phone">
         📱
@@ -757,10 +780,6 @@
                       <span class="pai-art pai-fchat">&#x1F4AC;</span>
                       <span>FeltoraChat</span>
                     </button>
-                    <button class="phone-app-icon" data-open="tip" aria-label="Tip Dev">
-                      <span class="pai-art pai-tip">&#x1F4B8;</span>
-                      <span>Tip Dev</span>
-                    </button>
                   </div>
                   <div class="phone-dock">
                     <button class="phone-app-icon dock-icon" data-open="feltora" aria-label="FELTORA">
@@ -1008,8 +1027,7 @@
                   </div>
                   <div id="orion-messages" class="orion-messages"></div>
                   <div id="orion-limit" class="orion-limit" hidden>
-                    <p>You've used your 10 free messages today. Tip any amount to unlock unlimited Orion access.</p>
-                    <button id="orion-tip-button" type="button">Tip the developer</button>
+                    <p>You've used your 10 free messages today. Come back tomorrow for more.</p>
                   </div>
                   <div class="orion-input-row">
                     <input id="orion-input" class="orion-input" type="text" placeholder="Ask Orion anything..." maxlength="300">
@@ -1056,56 +1074,6 @@
                     <div class="fchat-modal-actions">
                       <button id="fchat-modal-cancel" class="fchat-modal-btn cancel">Cancel</button>
                       <button id="fchat-modal-create" class="fchat-modal-btn create">Create</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Tip Dev (Paystack) -->
-                <div class="phone-view" id="phone-tip">
-                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Support FELTORA</span><span></span></div>
-                  <div class="phone-tip-view" id="phone-tip-view-inner">
-                    <div class="phone-tip-hero">
-                      <div class="phone-tip-ball">&#x1F3B1;</div>
-                      <h3 class="phone-tip-title">Love FELTORA?</h3>
-                      <p class="phone-tip-sub">Built by one developer. A tip keeps the lights on and new features coming.</p>
-                    </div>
-                    <div class="phone-tip-amounts">
-                      <button class="phone-tip-amt" data-amount="50">
-                        <span class="tip-amt-emoji">&#x2615;</span>
-                        <span class="tip-amt-val">KES 50</span>
-                        <span class="tip-amt-label">Coffee</span>
-                      </button>
-                      <button class="phone-tip-amt" data-amount="200">
-                        <span class="tip-amt-emoji">&#x1F355;</span>
-                        <span class="tip-amt-val">KES 200</span>
-                        <span class="tip-amt-label">Pizza slice</span>
-                      </button>
-                      <button class="phone-tip-amt" data-amount="500">
-                        <span class="tip-amt-emoji">&#x1F37B;</span>
-                        <span class="tip-amt-val">KES 500</span>
-                        <span class="tip-amt-label">Round of drinks</span>
-                      </button>
-                      <button class="phone-tip-amt" data-amount="1000">
-                        <span class="tip-amt-emoji">&#x1F451;</span>
-                        <span class="tip-amt-val">KES 1,000</span>
-                        <span class="tip-amt-label">Legend tier</span>
-                      </button>
-                    </div>
-                    <div class="phone-tip-custom-row">
-                      <span class="phone-tip-custom-label">Custom</span>
-                      <input id="tip-custom-amount" type="number" placeholder="Enter amount" min="10" max="100000" class="phone-tip-custom-input">
-                    </div>
-                    <div class="phone-tip-selected">
-                      Sending: <strong id="tip-amount-display">—</strong>
-                    </div>
-                    <input id="tip-email" type="email" placeholder="&#x1F4E7; Your email (for receipt)" class="phone-tip-email">
-                    <button id="phone-tip-pay" class="phone-tip-pay-btn">
-                      <span>Pay Securely</span>
-                      <span class="tip-pay-methods">M-Pesa &middot; Card &middot; Apple Pay</span>
-                    </button>
-                    <div class="phone-tip-badges">
-                      <span class="tip-badge">&#x1F512; Paystack secured</span>
-                      <span class="tip-badge">&#x2705; No account needed</span>
                     </div>
                   </div>
                 </div>
@@ -1224,12 +1192,6 @@
           <small id="results-xp-progress"></small>
           <small id="results-streak"></small>
         </div>
-        <aside class="results-tip-prompt" id="results-tip-prompt" hidden>
-          <span>You're on a 3-game win streak. Enjoying FELTORA? Support development if you like.</span>
-          <button type="button" id="results-tip-button">Tip the developer</button>
-          <button type="button" class="results-tip-dismiss" id="results-tip-dismiss" aria-label="Dismiss">Not now</button>
-        </aside>
-
         <div class="results-stats">
           <div class="stat-box">
             <strong id="result-group-0">Open</strong>

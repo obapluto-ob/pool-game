@@ -13,6 +13,15 @@ let communityFollows = {};
 let communityListener = null;
 let communitySupporters = {};
 let activeTournament = null;
+const COMMUNITY_BLOCKED_PATTERNS = [
+  /\b(fuck|shit|bitch|nigga|nigger|cunt|asshole|bastard|whore|slut|faggot|retard)\b/i,
+  /\b(kill\s+your?self|kys|go\s+die)\b/i
+];
+
+function communityTextIsBlocked(text) {
+  const normalized = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return COMMUNITY_BLOCKED_PATTERNS.some(function(pattern) { return pattern.test(normalized); });
+}
 
 function escapeHtml(str) {
   return String(str)
@@ -237,6 +246,9 @@ async function communityPost(body, type, image) {
   if (!window.FeltoraFirebase) throw new Error('Community service is unavailable. Try again later.');
   if (!body.trim()) throw new Error('Write a message before publishing your post.');
   if (!['win', 'bug', 'idea', 'chat'].includes(type)) throw new Error('Choose a valid post type.');
+  if (communityTextIsBlocked(body)) {
+    throw new Error('Post blocked: this wording was recently blocked under our respectful-community guidelines. Please edit it before sharing.');
+  }
 
   const post = {
     authorUid: uid,
@@ -261,6 +273,20 @@ async function communityPost(body, type, image) {
     .concat(communityPosts.filter(function(existing) { return existing.id !== postId; }))
     .slice(0, MAX_POSTS);
   communityRenderFeed();
+  if (type === 'bug') {
+    try {
+      await window.FeltoraFirebase.push('/bugReports', {
+        reporterUid: uid,
+        reporter: me,
+        summary: body.trim().slice(0, 280),
+        createdAt: post.ts
+      });
+      communityShowStatus('Bug report received privately for review. Fixes and store rewards are only issued after the report is verified.');
+    } catch (error) {
+      console.error('Bug post is public, but the private bug report could not be saved:', error);
+      communityShowStatus('Your post was published, but its private bug report could not be saved. Please contact support.');
+    }
+  }
   try {
     await communityRefresh();
   } catch (error) {
@@ -589,6 +615,11 @@ document.getElementById('compose-image-remove').addEventListener('click', commun
 document.getElementById('compose-submit').addEventListener('click', async function() {
   const body = document.getElementById('compose-text').value;
   if (!body.trim()) { document.getElementById('compose-text').focus(); return; }
+  if (communityTextIsBlocked(body)) {
+    communityShowStatus('Post blocked: this wording was recently blocked under our respectful-community guidelines. Please edit it before sharing.');
+    document.getElementById('compose-text').focus();
+    return;
+  }
   const submitBtn = document.getElementById('compose-submit');
   if (composeImageBusy) return;
   const originalLabel = submitBtn.textContent;

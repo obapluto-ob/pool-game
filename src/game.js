@@ -22,6 +22,7 @@ const CUSHION_RESTITUTION = 0.8;
 const ROLLING_DECELERATION = 0.14;
 const PHYSICS_STEP = 1 / 60;
 const MAX_FRAME_DELTA = 0.25;
+const TURN_DURATION = 15;
 const COL = ['', '#f2c230', '#2b5fc4', '#d6382f', '#6b3fa0', '#f08a24', '#2e9b5a', '#8b2a2a', '#161616'];
 const WHITE = '#f7f5ee';
 const cuePalettes = {
@@ -60,6 +61,7 @@ let last = null, acc = 0;
 let lastOnlineStateAt = 0;
 let lastOnlineTurnSecond = 0;
 let aimPointerId = null, placePointerId = null, powerPointerId = null, powerPointerActive = false;
+let aimHandleActive = false;
 let powerPullStart = null, powerStartingValue = 50, powerPullAxis = null;
 let botMode = false, botMascot = 'marlow', botDifficulty = 'medium', botTimer = null, botSafetyTimer = null;
 let botTurnToken = 0;
@@ -71,7 +73,11 @@ let remoteStateInterval = 1000 / 20;
 let view3d = false;
 let selectedFelt = 'green';
 let selectedBallSkin = 'classic';
-let turnRemaining = 30;
+let turnRemaining = TURN_DURATION;
+let strikePoint = { x: 0, y: 0 };
+let shotSideSpin = 0, shotFollowSpin = 0;
+let gameZoom = 1;
+let foulFlashTimer = null;
 let firstHit = null, eightBallReadyAtShot = false;
 let extraShots = 0; // 2-shot rule: opponent gets 2 shots after a foul
 let localFoulBonus = 0;
@@ -505,10 +511,24 @@ function updatePlayerDisplay() {
             : `Playing now · ${displayedTurnSeconds()}s`
           : 'Up next';
   }
+  updateTurnTimerRing();
 }
 
 function displayedTurnSeconds() {
   return Math.max(1, Math.ceil(turnRemaining));
+}
+
+function updateTurnTimerRing() {
+  const progress = Math.max(0, Math.min(1, turnRemaining / TURN_DURATION));
+  for (let i = 0; i < 2; i++) {
+    const card = document.getElementById('player-card-' + i);
+    const ring = card.querySelector('.turn-timer-ring');
+    const circle = ring && ring.querySelector('circle');
+    if (!circle) continue;
+    const active = state !== 'over' && turn === i;
+    circle.style.strokeDashoffset = String((1 - progress) * 120);
+    ring.classList.toggle('timer-critical', active && turnRemaining <= 5);
+  }
 }
 
 function updateStatusText() {
@@ -527,7 +547,7 @@ function updateStatusText() {
     const powerInstruction = isHorizontalPowerBar()
       ? 'drag right or pull up on the power control and release to shoot.'
       : 'pull up on the power control and release to shoot.';
-    text = `${msg ? `${msg} ` : ''}${playerNames[turn]}’s turn · ${displayedTurnSeconds()}s. ${target} Aim on the table, then ${powerInstruction}`;
+    text = `${msg ? `${msg} ` : ''}${playerNames[turn]}’s turn · ${displayedTurnSeconds()}s. ${target} Drag the cue butt or aim on the table, then ${powerInstruction}`;
   } else if (state === 'rolling') {
     text = 'Balls rolling…';
   }
@@ -565,33 +585,33 @@ function setPower(value) {
   powerBox.setAttribute('aria-valuenow', String(power));
   powerBox.setAttribute('aria-valuetext', `${power}%`);
   const fill = document.getElementById('power-bar-fill');
-  const horizontal = isHorizontalPowerBar();
-  if (horizontal) {
-    fill.style.width  = `${power}%`;
+  const gradientDirection = isHorizontalPowerBar() ? 'to right' : 'to top';
+  if (isHorizontalPowerBar()) {
+    fill.style.width = `${power}%`;
     fill.style.height = '100%';
   } else {
     fill.style.height = `${power}%`;
-    fill.style.width  = '';
+    fill.style.width = '';
   }
   // colour zones
   let fillColor;
   if (power >= 100) {
-    fillColor = 'linear-gradient(to top, #ff2200, #ff6600, #ffaa00, #ffee00)';
+    fillColor = `linear-gradient(${gradientDirection}, #ff2d17, #ff6a1a, #ffd33d)`;
     fill.dataset.fire = 'true';
   } else if (power >= 80) {
-    fillColor = 'linear-gradient(to top, #cc1100, #ff4400, #ff8800)';
+    fillColor = `linear-gradient(${gradientDirection}, #e92e20, #ff6b25, #ff9a36)`;
     fill.dataset.fire = '';
   } else if (power >= 60) {
-    fillColor = 'linear-gradient(to top, #cc5500, #ffaa00, #ffcc44)';
+    fillColor = `linear-gradient(${gradientDirection}, #d67620, #f3ac32, #ffd25a)`;
     fill.dataset.fire = '';
   } else if (power >= 40) {
-    fillColor = 'linear-gradient(to top, #aa8800, #ddcc00, #ffee44)';
+    fillColor = `linear-gradient(${gradientDirection}, #a99a25, #d7ce3d, #f1e86c)`;
     fill.dataset.fire = '';
   } else if (power >= 20) {
-    fillColor = 'linear-gradient(to top, #228844, #44cc66, #88ffaa)';
+    fillColor = `linear-gradient(${gradientDirection}, #248b56, #44c875, #83ef9b)`;
     fill.dataset.fire = '';
   } else {
-    fillColor = 'linear-gradient(to top, #1a6644, #22aa66)';
+    fillColor = `linear-gradient(${gradientDirection}, #176d4c, #22aa66, #62d99a)`;
     fill.dataset.fire = '';
   }
   fill.style.background = fillColor;
@@ -633,7 +653,6 @@ function showResults() {
     if (!localWon) lossContext.textContent = lossMessages[Math.floor(Math.random() * lossMessages.length)];
   }
   const resultsProgression = document.getElementById('results-progression');
-  const tipPrompt = document.getElementById('results-tip-prompt');
   const rankOverlay = document.getElementById('rank-up-overlay');
   let gameProgress = null;
   if (window.FeltoraStore && window.FeltoraAuth && window.FeltoraAuth.currentUser()) {
@@ -659,22 +678,12 @@ function showResults() {
       requestAnimationFrame(() => { resultsFill.style.width = fillPercent + '%'; });
     }
     updateProgressionDisplay(window.FeltoraAuth.getAccount(window.FeltoraAuth.currentUser()));
-    if (tipPrompt) {
-      let seen = false;
-      try { seen = sessionStorage.getItem('feltora-tip-prompt-seen') === '1'; } catch (error) {}
-      const showTip = gameProgress.winStreak >= 3 && !seen;
-      tipPrompt.hidden = !showTip;
-      if (showTip) {
-        try { sessionStorage.setItem('feltora-tip-prompt-seen', '1'); } catch (error) {}
-      }
-    }
     const rankUp = gameProgress.previousRank.name !== currentRank.name;
     if (rankOverlay) {
       rankOverlay.hidden = !rankUp;
       if (rankUp) document.getElementById('rank-up-title').textContent = currentRank.name;
     }
   } else {
-    if (tipPrompt) tipPrompt.hidden = true;
     if (rankOverlay) rankOverlay.hidden = true;
   }
   showScreen('results');
@@ -762,7 +771,13 @@ function newGame(options = {}) {
   pocketed = [];
   msg = '';
   winner = -1;
-  turnRemaining = 30;
+  turnRemaining = TURN_DURATION;
+  shotSideSpin = shotFollowSpin = 0;
+  gameZoom = 1;
+  setStrikePoint(0, 0);
+  updateZoomToggle();
+  document.getElementById('spin-panel').hidden = true;
+  document.getElementById('spin-toggle').setAttribute('aria-expanded', 'false');
   extraShots = 0;
   localFoulBonus = 0;
   foulCounts = [0, 0];
@@ -797,6 +812,18 @@ function sink(b) {
   if (b.n > 0) pocketedToasts.push({ n: b.n, x: b.x, y: b.y, born: performance.now() });
 }
 
+function triggerFoulFlash() {
+  const overlay = document.getElementById('foul-flash');
+  if (!overlay) return;
+  window.clearTimeout(foulFlashTimer);
+  overlay.hidden = true;
+  requestAnimationFrame(() => { overlay.hidden = false; });
+  foulFlashTimer = window.setTimeout(() => {
+    overlay.hidden = true;
+    foulFlashTimer = null;
+  }, 450);
+}
+
 function physics() {
   const N = 6;
   for (let s = 0; s < N; s++) {
@@ -826,7 +853,9 @@ function physics() {
         b.y += ny * ov;
         const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (rel < 0) {
-          if (a === cue || b === cue) {
+          const cueCollision = a === cue || b === cue;
+          const firstCueContact = cueCollision && firstHit === null;
+          if (cueCollision) {
             if (firstHit === null) firstHit = a === cue ? b : a;
           }
           if (Math.abs(rel) > 0.35) requestSound('collision', Math.min(1.3, Math.abs(rel) / 9));
@@ -835,6 +864,18 @@ function physics() {
           a.vy -= imp * ny;
           b.vx += imp * nx;
           b.vy += imp * ny;
+          if (firstCueContact) {
+            const cueToOtherX = a === cue ? nx : -nx;
+            const cueToOtherY = a === cue ? ny : -ny;
+            const sideImpulse = shotSideSpin * 0.08;
+            const followImpulse = shotFollowSpin * 0.16;
+            cue.vx -= cueToOtherY * sideImpulse;
+            cue.vy += cueToOtherX * sideImpulse;
+            cue.vx += Math.cos(aim) * followImpulse;
+            cue.vy += Math.sin(aim) * followImpulse;
+            shotSideSpin *= 0.35;
+            shotFollowSpin = 0;
+          }
         }
       }
     }
@@ -851,21 +892,37 @@ function physics() {
         if (Math.abs(b.vx) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vx) / 11));
         b.x = L + BR;
         b.vx = Math.abs(b.vx) * CUSHION_RESTITUTION;
+        if (b === cue) {
+          b.vy -= shotSideSpin * 0.04;
+          shotSideSpin *= 0.75;
+        }
       }
       if (b.x > R - BR) {
         if (Math.abs(b.vx) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vx) / 11));
         b.x = R - BR;
         b.vx = -Math.abs(b.vx) * CUSHION_RESTITUTION;
+        if (b === cue) {
+          b.vy += shotSideSpin * 0.04;
+          shotSideSpin *= 0.75;
+        }
       }
       if (b.y < T + BR) {
         if (Math.abs(b.vy) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vy) / 11));
         b.y = T + BR;
         b.vy = Math.abs(b.vy) * CUSHION_RESTITUTION;
+        if (b === cue) {
+          b.vx += shotSideSpin * 0.04;
+          shotSideSpin *= 0.75;
+        }
       }
       if (b.y > B - BR) {
         if (Math.abs(b.vy) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vy) / 11));
         b.y = B - BR;
         b.vy = -Math.abs(b.vy) * CUSHION_RESTITUTION;
+        if (b === cue) {
+          b.vx -= shotSideSpin * 0.04;
+          shotSideSpin *= 0.75;
+        }
       }
     }
   }
@@ -935,6 +992,7 @@ function endShot() {
   const own = !!groups[me] && obj.some((n) => grp(n) === groups[me]);
   const opponentBallPotted = !!groups[me] && obj.some((n) => grp(n) !== groups[me] && n !== 8);
   if (foul) {
+    triggerFoulFlash();
     foulCounts[me]++;
     localFoulBonus = foulCounts[1 - onlineLocalPlayer] * 10;
     cue.on = true;
@@ -978,17 +1036,23 @@ function endShot() {
   }
 
   aim = Math.atan2(TABLE_CENTER_Y - cue.y, FOOT_SPOT - cue.x);
-  turnRemaining = 30;
+  turnRemaining = TURN_DURATION;
   setPower(50);
   ui();
   if (onlineMode && onlineRole === 'host') sendOnlineState();
   scheduleBotTurn();
 }
 
-function shoot() {
+function shoot(contactPoint = strikePoint) {
+  const shotPoint = normalizeStrikePoint(contactPoint && contactPoint.x, contactPoint && contactPoint.y);
   if (state !== 'aim') return;
   if (onlineMode && onlineRole === 'guest') {
-    window.FeltoraOnline.send({ type: 'shoot', angle: aim, power: Number(document.getElementById('pw').value) });
+    window.FeltoraOnline.send({
+      type: 'shoot',
+      angle: aim,
+      power: Number(document.getElementById('pw').value),
+      strikePoint: shotPoint
+    });
     return;
   }
   const power = Number(document.getElementById('pw').value);
@@ -998,6 +1062,8 @@ function shoot() {
     return;
   }
   const sp = 46 * (power / 100) ** 1.06;
+  shotSideSpin = shotPoint.x * sp;
+  shotFollowSpin = -shotPoint.y * sp;
   const group = groups[turn];
   eightBallReadyAtShot = !!group && !balls.some((b) => b.on && b.n !== 8 && b.n > 0 && grp(b.n) === group);
   firstHit = null;
@@ -1315,6 +1381,12 @@ function drawCueTrail() {
 
 function draw() {
   g.clearRect(0, 0, W, H);
+  g.save();
+  if (gameZoom > 1) {
+    const zoomCenter = cue && cue.on ? cue : { x: W / 2, y: H / 2 };
+    g.translate(W / 2 - zoomCenter.x * gameZoom, H / 2 - zoomCenter.y * gameZoom);
+    g.scale(gameZoom, gameZoom);
+  }
   const color = (name) => tableColors[name];
 
   g.save();
@@ -1388,30 +1460,39 @@ function draw() {
     g.globalAlpha = 1;
   }
 
+  const localTurn = onlineMode ? (onlineRole === 'host' ? 0 : 1) : turn;
+  const localAimActive = state === 'aim' && (!onlineMode || turn === localTurn);
+  const pocketRay = localAimActive ? ray() : null;
   for (const p of POCKETS) {
+    const pocketX = p[0] - cue.x;
+    const pocketY = p[1] - cue.y;
+    const alongAim = pocketRay ? pocketX * pocketRay.dx + pocketY * pocketRay.dy : -1;
+    const acrossAim = pocketRay ? Math.abs(pocketX * pocketRay.dy - pocketY * pocketRay.dx) : Infinity;
+    const pocketTarget = !!pocketRay && alongAim > 0
+      && alongAim <= pocketRay.t + p[2] && acrossAim <= p[2] * 0.75;
+    const glowPulse = 0.65 + (Math.sin(performance.now() / 170) + 1) * 0.18;
     const pocket = g.createRadialGradient(p[0] - 3, p[1] - 4, 1, p[0], p[1], p[2]);
     pocket.addColorStop(0, '#030605');
     pocket.addColorStop(.72, '#080d0a');
     pocket.addColorStop(1, '#18231b');
     g.save();
-    g.shadowColor = 'rgba(0,0,0,.5)';
-    g.shadowBlur = 8;
+    g.shadowColor = pocketTarget ? 'rgba(0,255,150,.9)' : 'rgba(0,0,0,.5)';
+    g.shadowBlur = pocketTarget ? 12 + 10 * glowPulse : 8;
     g.fillStyle = pocket;
     g.beginPath();
     g.arc(p[0], p[1], p[2] - 1, 0, Math.PI * 2);
     g.fill();
     g.restore();
-    g.strokeStyle = color('--accent-2');
-    g.globalAlpha = .5;
-    g.lineWidth = 1.5;
+    g.strokeStyle = pocketTarget ? '#38ff9a' : color('--accent-2');
+    g.globalAlpha = pocketTarget ? glowPulse : .5;
+    g.lineWidth = pocketTarget ? 2.4 : 1.5;
     g.beginPath();
     g.arc(p[0], p[1], p[2] - 2, 0, Math.PI * 2);
     g.stroke();
     g.globalAlpha = 1;
   }
 
-  const localTurn = onlineMode ? (onlineRole === 'host' ? 0 : 1) : turn;
-  if (state === 'aim' && (!onlineMode || turn === localTurn)) {
+  if (localAimActive) {
     const palette = cuePalettes[selectedCue] || cuePalettes.wood;
     const r = ray();
     const myGroup = groups[turn];
@@ -1519,6 +1600,18 @@ function draw() {
     drawBall(b, x, y);
   }
 
+  if (state === 'aim' && cue.on && (!onlineMode || turn === (onlineRole === 'host' ? 0 : 1))) {
+    g.save();
+    g.fillStyle = '#fff';
+    g.strokeStyle = 'rgba(0,0,0,.8)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(cue.x + strikePoint.x * BR * 0.58, cue.y + strikePoint.y * BR * 0.58, 2.4, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.restore();
+  }
+
   if (state === 'place') {
     const ok = valid(cue.x, cue.y);
     g.strokeStyle = ok ? '#fff' : '#ff6b5e';
@@ -1558,6 +1651,7 @@ function draw() {
     drawBall({ n: toast.n }, toast.x, toast.y - rise);
     g.restore();
   }
+  g.restore();
 }
 
 function valid(x, y) {
@@ -1565,14 +1659,62 @@ function valid(x, y) {
   return balls.every((b) => b === cue || !b.on || Math.hypot(b.x - x, b.y - y) >= 2 * BR);
 }
 
+function normalizeStrikePoint(x, y) {
+  let strikeX = Number.isFinite(Number(x)) ? Number(x) : 0;
+  let strikeY = Number.isFinite(Number(y)) ? Number(y) : 0;
+  const distance = Math.hypot(strikeX, strikeY);
+  if (distance > 1) {
+    strikeX /= distance;
+    strikeY /= distance;
+  }
+  return { x: strikeX, y: strikeY };
+}
+
+function setStrikePoint(x, y) {
+  strikePoint = normalizeStrikePoint(x, y);
+  const strikeX = strikePoint.x;
+  const strikeY = strikePoint.y;
+  const marker = document.getElementById('cue-ball-map-marker');
+  const map = document.getElementById('cue-ball-map');
+  if (marker) {
+    marker.style.left = `${50 + strikeX * 40}%`;
+    marker.style.top = `${50 + strikeY * 40}%`;
+  }
+  if (map) {
+    const side = Math.abs(strikeX) < 0.05 ? 'center' : strikeX < 0 ? 'left' : 'right';
+    const spin = strikeY < -0.05 ? 'follow' : strikeY > 0.05 ? 'draw' : 'center';
+    map.setAttribute('aria-label', `Cue-ball contact: ${side}, ${spin} spin. Drag the marker or use arrow keys.`);
+  }
+}
+
+function updateZoomToggle() {
+  const button = document.getElementById('zoom-toggle');
+  if (!button) return;
+  const zoomed = gameZoom > 1;
+  button.textContent = zoomed ? 'Zoom 1.6×' : 'Zoom 1×';
+  button.setAttribute('aria-pressed', String(zoomed));
+}
+
+function pointOnTable(x, y) {
+  if (gameZoom <= 1) return { x, y };
+  const zoomCenter = cue && cue.on ? cue : { x: W / 2, y: H / 2 };
+  return {
+    x: (x - (W / 2 - zoomCenter.x * gameZoom)) / gameZoom,
+    y: (y - (H / 2 - zoomCenter.y * gameZoom)) / gameZoom
+  };
+}
+
 function pos(e) {
   const r = cv.getBoundingClientRect();
   if (isPortraitMobile()) {
     const rotatedX = (e.clientX - r.left) / r.width;
     const rotatedY = (e.clientY - r.top) / r.height;
-    return { x: rotatedY * W, y: (1 - rotatedX) * H };
+    return pointOnTable(rotatedY * W, (1 - rotatedX) * H);
   }
-  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+  return pointOnTable(
+    (e.clientX - r.left) * W / r.width,
+    (e.clientY - r.top) * H / r.height
+  );
 }
 
 function isPortraitMobile() {
@@ -1587,7 +1729,9 @@ function track(e) {
   if (state === 'aim') {
     if (e.pointerId !== aimPointerId) return;
     ptr = pos(e);
-    if (Math.hypot(ptr.x - cue.x, ptr.y - cue.y) >= 2 * BR) {
+    if (aimHandleActive) {
+      aim = Math.atan2(cue.y - ptr.y, cue.x - ptr.x);
+    } else if (Math.hypot(ptr.x - cue.x, ptr.y - cue.y) >= 2 * BR) {
       aim = Math.atan2(ptr.y - cue.y, ptr.x - cue.x);
     }
     if (onlineMode) {
@@ -1608,7 +1752,16 @@ cv.addEventListener('pointermove', track);
 cv.addEventListener('pointerdown', (e) => {
   if (!document.getElementById('game-screen').classList.contains('active')) return;
   if (botMode && turn === 1) return;
-  if (state === 'aim') aimPointerId = e.pointerId;
+  if (state === 'aim') {
+    aimPointerId = e.pointerId;
+    const point = pos(e);
+    const directionX = Math.cos(aim);
+    const directionY = Math.sin(aim);
+    const behind = (point.x - cue.x) * directionX + (point.y - cue.y) * directionY;
+    const across = Math.abs((point.x - cue.x) * directionY - (point.y - cue.y) * directionX);
+    const pullback = 16 + Number(document.getElementById('pw').value) * 0.55;
+    aimHandleActive = behind <= -10 && behind >= -(pullback + 240) && across <= 18;
+  }
   else if (state === 'place') placePointerId = e.pointerId;
   else return;
   cv.setPointerCapture(e.pointerId);
@@ -1618,6 +1771,7 @@ cv.addEventListener('pointerup', (e) => {
   if (e.pointerId === aimPointerId) {
     track(e);
     aimPointerId = null;
+    aimHandleActive = false;
   }
   if (e.pointerId === placePointerId) {
     track(e);
@@ -1629,7 +1783,7 @@ cv.addEventListener('pointerup', (e) => {
       state = 'aim';
       aim = Math.atan2(TABLE_CENTER_Y - cue.y, FOOT_SPOT - cue.x);
       msg = '';
-      turnRemaining = 30;
+      turnRemaining = TURN_DURATION;
     } else {
       msg = 'Choose an open spot on the table.';
     }
@@ -1637,8 +1791,64 @@ cv.addEventListener('pointerup', (e) => {
   }
 });
 cv.addEventListener('pointercancel', (e) => {
-  if (e.pointerId === aimPointerId) aimPointerId = null;
+  if (e.pointerId === aimPointerId) { aimPointerId = null; aimHandleActive = false; }
   if (e.pointerId === placePointerId) placePointerId = null;
+});
+
+const zoomToggle = document.getElementById('zoom-toggle');
+zoomToggle.addEventListener('click', () => {
+  gameZoom = gameZoom > 1 ? 1 : 1.6;
+  updateZoomToggle();
+});
+
+const spinToggle = document.getElementById('spin-toggle');
+const spinPanel = document.getElementById('spin-panel');
+const cueBallMap = document.getElementById('cue-ball-map');
+spinToggle.addEventListener('click', () => {
+  spinPanel.hidden = !spinPanel.hidden;
+  spinToggle.setAttribute('aria-expanded', String(!spinPanel.hidden));
+  if (!spinPanel.hidden) cueBallMap.focus();
+});
+document.getElementById('spin-close').addEventListener('click', () => {
+  spinPanel.hidden = true;
+  spinToggle.setAttribute('aria-expanded', 'false');
+  spinToggle.focus();
+});
+document.getElementById('spin-reset').addEventListener('click', () => setStrikePoint(0, 0));
+
+let spinPointerId = null;
+function moveStrikePoint(event) {
+  const bounds = cueBallMap.getBoundingClientRect();
+  const x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
+  const y = ((event.clientY - bounds.top) / bounds.height) * 2 - 1;
+  setStrikePoint(x, y);
+}
+cueBallMap.addEventListener('pointerdown', (event) => {
+  spinPointerId = event.pointerId;
+  cueBallMap.setPointerCapture(event.pointerId);
+  moveStrikePoint(event);
+});
+cueBallMap.addEventListener('pointermove', (event) => {
+  if (event.pointerId === spinPointerId) moveStrikePoint(event);
+});
+cueBallMap.addEventListener('pointerup', (event) => {
+  if (event.pointerId === spinPointerId) spinPointerId = null;
+});
+cueBallMap.addEventListener('pointercancel', (event) => {
+  if (event.pointerId === spinPointerId) spinPointerId = null;
+});
+cueBallMap.addEventListener('keydown', (event) => {
+  const step = event.shiftKey ? 0.2 : 0.08;
+  let x = strikePoint.x;
+  let y = strikePoint.y;
+  if (event.key === 'ArrowLeft') x -= step;
+  else if (event.key === 'ArrowRight') x += step;
+  else if (event.key === 'ArrowUp') y -= step;
+  else if (event.key === 'ArrowDown') y += step;
+  else if (event.key === 'Home') { x = 0; y = 0; }
+  else return;
+  event.preventDefault();
+  setStrikePoint(x, y);
 });
 
 const powerBox = document.getElementById('power-box');
@@ -1701,12 +1911,6 @@ document.getElementById('results-lobby').addEventListener('click', () => {
 });
 document.getElementById('rank-up-continue').addEventListener('click', () => {
   document.getElementById('rank-up-overlay').hidden = true;
-});
-document.getElementById('results-tip-button').addEventListener('click', () => {
-  if (window.FeltoraPhone && window.FeltoraPhone.openApp) window.FeltoraPhone.openApp('tip');
-});
-document.getElementById('results-tip-dismiss').addEventListener('click', () => {
-  document.getElementById('results-tip-prompt').hidden = true;
 });
 document.getElementById('rematch').addEventListener('click', () => {
   if (onlineMode) {
@@ -2341,6 +2545,7 @@ function handleOnlineMsg(msg_) {
   if (msg_.type === 'state' && onlineRole === 'guest') {
     // apply authoritative state from host
     const wasOver = state === 'over';
+    const previousState = state;
     const receivedAt = performance.now();
     if (remoteStateReceivedAt) {
       const interval = receivedAt - remoteStateReceivedAt;
@@ -2369,6 +2574,9 @@ function handleOnlineMsg(msg_) {
     if (Number.isFinite(msg_.turnRemaining)) turnRemaining = msg_.turnRemaining;
     if (msg_.aim !== undefined) aim = msg_.aim;
     if (msg_.power !== undefined) setPower(msg_.power);
+    if (state === 'place' && previousState !== 'place' && /foul|scratch/i.test(msg_.msg || '')) {
+      triggerFoulFlash();
+    }
     ui();
     if (state === 'over' && !wasOver) showResults();
     return;
@@ -2380,10 +2588,11 @@ function handleOnlineMsg(msg_) {
   }
   if (msg_.type === 'shoot' && onlineRole === 'host') {
     // guest fires — apply their aim+power then shoot
-    if (state === 'aim' && turn === 1) {
+    if (state === 'aim' && turn === 1
+        && Number.isFinite(msg_.angle) && Number.isFinite(msg_.power)) {
       aim = msg_.angle;
       setPower(msg_.power);
-      shoot();
+      shoot(msg_.strikePoint || { x: 0, y: 0 });
     }
     return;
   }
@@ -2396,7 +2605,7 @@ function handleOnlineMsg(msg_) {
         state = 'aim';
         aim = Math.atan2(TABLE_CENTER_Y - cue.y, FOOT_SPOT - cue.x);
         msg = '';
-        turnRemaining = 30;
+        turnRemaining = TURN_DURATION;
         ui();
         sendOnlineState();
       }
@@ -2516,7 +2725,7 @@ function frame(t) {
     if (turnRemaining === 0) {
       const expiredState = state;
       turn = 1 - turn;
-      turnRemaining = 30;
+      turnRemaining = TURN_DURATION;
       aimPointerId = null;
       placePointerId = null;
       powerPointerId = null;
@@ -2587,7 +2796,10 @@ function frame(t) {
       lastOnlineTurnSecond = Math.ceil(turnRemaining);
     }
   }
-  if (document.getElementById('game-screen').classList.contains('active')) draw();
+  if (document.getElementById('game-screen').classList.contains('active')) {
+    updateTurnTimerRing();
+    draw();
+  }
   requestAnimationFrame(frame);
 }
 

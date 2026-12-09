@@ -2,19 +2,26 @@
   "rules": {
     "spots": {
       ".read": true,
-      ".write": true
+      ".write": true,
+      "$spotId": {
+        ".validate": "newData.hasChildren(['code', 'name', 'avatar', 'ts']) && newData.child('code').val() === $spotId && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('avatar').isString() && newData.child('avatar').val().length <= 40 && newData.child('ts').isNumber() && (newData.child('status').val() == null || newData.child('status').val() === 'full')"
+      }
     },
     "presence": {
       ".read": true,
-      ".write": true
+      ".write": true,
+      "$presenceId": {
+        ".validate": "newData.hasChildren(['ts']) && newData.child('ts').isNumber()"
+      }
     },
     "messages": {
       ".read": false,
       ".write": false,
       "$roomId": {
         ".read": "auth != null && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid))",
-        ".write": "auth != null && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid))",
+        ".write": false,
         "$messageId": {
+          ".write": "auth != null && !data.exists() && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid))",
           ".validate": "newData.hasChildren(['fromUid', 'from', 'ts']) && newData.child('fromUid').val() === auth.uid && newData.child('from').val() === root.child('profiles').child(auth.uid).child('username').val() && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length <= 500) || (newData.child('voice').isString() && newData.child('voice').val().length <= 700000))"
         }
       }
@@ -29,27 +36,51 @@
       }
     },
     "fchat": {
+      ".read": "auth != null",
       "$roomId": {
-        ".read": true,
-        ".write": true
+        ".write": false,
+        "messages": {
+          "$messageId": {
+            ".write": "auth != null && !data.exists() && newData.child('fromUid').val() === auth.uid && newData.child('from').val() === root.child('profiles').child(auth.uid).child('username').val()",
+            ".validate": "newData.hasChildren(['from', 'fromUid', 'ts']) && newData.child('fromUid').val() === auth.uid && newData.child('from').val() === root.child('profiles').child(auth.uid).child('username').val() && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length <= 300) || (newData.child('voice').isString() && newData.child('voice').val().beginsWith('data:audio/') && newData.child('voice').val().length <= 700000))"
+          }
+        }
       }
     },
     "online": {
       ".read": true,
       "$username": {
-        ".write": true
+        ".write": "auth != null && root.child('profiles').child(auth.uid).child('username').val() === $username",
+        ".validate": "newData.hasChildren(['ts', 'online']) && newData.child('ts').isNumber() && newData.child('online').isBoolean()"
       }
     },
     "reactions": {
+      ".read": "auth != null",
       "$convId": {
-        ".read": true,
-        ".write": true
+        "$messageTs": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && (newData.val() === '👍' || newData.val() === '❤️' || newData.val() === '😂' || newData.val() === '😮' || newData.val() === '🔥' || newData.val() === '🎱')"
+          }
+        }
       }
     },
     "voicenotes": {
-      "$convId": {
-        ".read": true,
-        ".write": true
+      ".read": false,
+      ".write": false
+    },
+    "reports": {
+      "$reportId": {
+        ".read": false,
+        ".write": "auth != null && !data.exists() && newData.child('reporterUid').val() === auth.uid",
+        ".validate": "newData.hasChildren(['from', 'text', 'ts', 'reporter', 'reporterUid']) && newData.child('from').isString() && newData.child('from').val().length <= 40 && newData.child('text').isString() && newData.child('text').val().length <= 500 && newData.child('ts').isNumber() && newData.child('reporterUid').val() === auth.uid && newData.child('reporter').val() === root.child('profiles').child(auth.uid).child('username').val()"
+      }
+    },
+    "bugReports": {
+      "$reportId": {
+        ".read": false,
+        ".write": "auth != null && !data.exists() && newData.child('reporterUid').val() === auth.uid",
+        ".validate": "newData.hasChildren(['reporterUid', 'reporter', 'summary', 'createdAt']) && newData.child('reporterUid').val() === auth.uid && newData.child('reporter').val() === root.child('profiles').child(auth.uid).child('username').val() && newData.child('summary').isString() && newData.child('summary').val().length <= 280 && newData.child('createdAt').isNumber()"
       }
     },
     "community": {

@@ -20,10 +20,10 @@
     { id: 'neon', name: 'Neon', category: 'cues', icon: '✦', price: 800 },
     { id: 'obsidian', name: 'Obsidian', category: 'cues', icon: '◆', price: 1200 },
     { id: 'bamboo', name: 'Bamboo', category: 'cues', icon: '❖', price: 600 },
-    { id: 'phantom', name: 'Phantom', category: 'cues', tipTier: 1, icon: '◌' },
-    { id: 'inferno', name: 'Inferno', category: 'cues', tipTier: 2, icon: '✹' },
-    { id: 'ghost', name: 'Ghost', category: 'cues', tipTier: 3, icon: '☄' },
-    { id: 'legend-cue', name: 'Legend', category: 'cues', tipTier: 4, icon: '✧' },
+    { id: 'phantom', name: 'Phantom', category: 'cues', price: 500, legacyTier: 1, icon: '◌' },
+    { id: 'inferno', name: 'Inferno', category: 'cues', price: 1500, legacyTier: 2, icon: '✹' },
+    { id: 'ghost', name: 'Ghost', category: 'cues', price: 3000, legacyTier: 3, icon: '☄' },
+    { id: 'legend-cue', name: 'Legend', category: 'cues', price: 5000, legacyTier: 4, icon: '✧' },
     { id: 'green', name: 'Green', category: 'felts', icon: '🟢', price: 0 },
     { id: 'blue', name: 'Blue', category: 'felts', icon: '🔵', price: 0 },
     { id: 'burgundy', name: 'Burgundy', category: 'felts', icon: '🟣', price: 0 },
@@ -31,25 +31,25 @@
     { id: 'sand', name: 'Sand', category: 'felts', icon: '🟤', price: 0 },
     { id: 'midnight', name: 'Midnight', category: 'felts', icon: '🌑', price: 700 },
     { id: 'crimson', name: 'Crimson', category: 'felts', icon: '🔴', price: 900 },
-    { id: 'obsidian-felt', name: 'Obsidian', category: 'felts', tipTier: 1, icon: '⬛' },
-    { id: 'galaxy', name: 'Galaxy', category: 'felts', tipTier: 3, icon: '🌌' },
+    { id: 'obsidian-felt', name: 'Obsidian', category: 'felts', price: 500, legacyTier: 1, icon: '⬛' },
+    { id: 'galaxy', name: 'Galaxy', category: 'felts', price: 3000, legacyTier: 3, icon: '🌌' },
     { id: 'gold-balls', name: 'Gold balls', category: 'balls', icon: '🟡', price: 1000 },
     { id: 'marble-balls', name: 'Marble balls', category: 'balls', icon: '⚪', price: 1500 },
-    { id: 'chrome-balls', name: 'Chrome balls', category: 'balls', icon: '🔘', tipTier: 2 },
+    { id: 'chrome-balls', name: 'Chrome balls', category: 'balls', icon: '🔘', price: 1500, legacyTier: 2 },
     { id: 'marlow', name: 'Marlow', category: 'mascots', icon: '🐺', price: 0 },
     { id: 'ivy', name: 'Ivy', category: 'mascots', icon: '🦊', price: 0 },
     { id: 'rook', name: 'Rook', category: 'mascots', icon: '🐻', price: 0 },
     { id: 'pip', name: 'Pip', category: 'mascots', icon: '🐰', price: 0 },
     { id: 'zara', name: 'Zara', category: 'mascots', icon: '🦊', price: 500 },
     { id: 'knox', name: 'Knox', category: 'mascots', icon: '🐻', price: 500 },
-    { id: 'lena', name: 'Lena', category: 'mascots', tipTier: 2, icon: '🦉' },
-    { id: 'dex', name: 'Dex', category: 'mascots', tipTier: 3, icon: '🦝' },
+    { id: 'lena', name: 'Lena', category: 'mascots', price: 1500, legacyTier: 2, icon: '🦉' },
+    { id: 'dex', name: 'Dex', category: 'mascots', price: 3000, legacyTier: 3, icon: '🦝' },
     { id: 'grinder', name: 'The Grinder', category: 'titles', icon: '♧', price: 300, title: 'The Grinder' },
     { id: 'night-owl', name: 'Night Owl', category: 'titles', icon: '☾', price: 400, title: 'Night Owl' },
-    { id: 'supporter', name: 'Supporter', category: 'titles', icon: '⭐', tipTier: 1, title: 'Supporter' },
-    { id: 'flame-title', name: 'Flame', category: 'titles', icon: '🔥', tipTier: 2, title: 'Flame' },
-    { id: 'ghost-title', name: 'Ghost Tier', category: 'titles', icon: '👻', tipTier: 3, title: 'Ghost Tier' },
-    { id: 'feltora-legend', name: 'FELTORA Legend', category: 'titles', icon: '👑', tipTier: 4, title: 'FELTORA Legend' }
+    { id: 'supporter', name: 'FELTORA Star', category: 'titles', icon: '⭐', price: 500, legacyTier: 1, title: 'FELTORA Star' },
+    { id: 'flame-title', name: 'Flame', category: 'titles', icon: '🔥', price: 1500, legacyTier: 2, title: 'Flame' },
+    { id: 'ghost-title', name: 'Ghost Tier', category: 'titles', icon: '👻', price: 3000, legacyTier: 3, title: 'Ghost Tier' },
+    { id: 'feltora-legend', name: 'FELTORA Legend', category: 'titles', icon: '👑', price: 5000, legacyTier: 4, title: 'FELTORA Legend' }
   ];
   var TABS = [
     { id: 'all', label: 'All' },
@@ -59,14 +59,7 @@
     { id: 'mascots', label: 'Mascots' },
     { id: 'titles', label: 'Titles' }
   ];
-  var tipTierItems = {
-    1: { cues: ['phantom'], felts: ['obsidian-felt'], balls: [], mascots: [], titles: ['supporter'] },
-    2: { cues: ['inferno'], felts: [], balls: ['chrome-balls'], mascots: ['lena'], titles: ['flame-title'] },
-    3: { cues: ['ghost'], felts: ['galaxy'], balls: [], mascots: ['dex'], titles: ['ghost-title'] },
-    4: { cues: ['legend-cue'], felts: [], balls: [], mascots: [], titles: [] }
-  };
   var currentTab = 'all';
-  var selectedAmount = 0;
   var walletState = { balance: 0, inventory: {}, transactions: [], loaded: false, uid: null };
   var fallbackSessionId = 'tab-' + Date.now().toString(36) + Math.random().toString(36).slice(2);
 
@@ -192,44 +185,16 @@
     return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
   }
 
-  function tipAmountForTier(tier) {
-    var config = window.FeltoraPhone && window.FeltoraPhone.getPaymentConfig
-      ? window.FeltoraPhone.getPaymentConfig() : { currency: 'KES' };
-    var currency = config.currency || 'KES';
-    var exact = {
-      KES: [0, 50, 150, 300, 500],
-      USD: [0, 0.5, 1.5, 3, 5]
-    };
-    if (exact[currency]) return exact[currency][Math.max(1, Math.min(4, tier))];
-    var rates = { NGN: 0.00065, GHS: 0.068, ZAR: 0.054, TZS: 0.00038, UGX: 0.00027, GBP: 1.27, EUR: 1.09 };
-    var limits = [0, 0.5, 1.5, 3, 5];
-    var rate = rates[currency] || 1;
-    return Math.ceil(limits[Math.max(1, Math.min(4, tier))] / rate);
-  }
-
-  function applyTipTier(unlocks, tier) {
-    for (var level = 1; level <= tier; level++) {
-      var items = tipTierItems[level];
-      Object.keys(items).forEach(function(category) {
-        items[category].forEach(function(id) {
-          if (unlocks[category].indexOf(id) === -1) unlocks[category].push(id);
-        });
-      });
-    }
-    unlocks.tipTier = Math.max(unlocks.tipTier, tier);
-    if (tier >= 4) {
-      if (unlocks.titles.indexOf('feltora-legend') === -1) unlocks.titles.push('feltora-legend');
-      if (unlocks.cues.indexOf('legend-cue') === -1) unlocks.cues.push('legend-cue');
-    }
-    return unlocks;
-  }
-
   function owns(item, profile) {
     var unlocks = normalizeUnlocks(profile && profile.unlocks);
     var wallet = currentWallet();
+    var legacyTier = Math.max(
+      unlocks.tipTier,
+      isSupporter(profile) ? Number(profile.supporter.tier) || 0 : 0
+    );
     return unlocks[item.category].indexOf(item.id) !== -1
       || (wallet.inventory[item.category] || []).indexOf(item.id) !== -1
-      || (item.tipTier && unlocks.tipTier >= item.tipTier);
+      || (item.legacyTier && legacyTier >= item.legacyTier);
   }
 
   function equipped(item, profile) {
@@ -245,11 +210,6 @@
 
   function itemPrice(item) {
     if (item.price) return item.price.toLocaleString() + ' pts · ' + item.price.toLocaleString() + ' credits';
-    if (item.tipTier) {
-      var config = window.FeltoraPhone && window.FeltoraPhone.getPaymentConfig
-        ? window.FeltoraPhone.getPaymentConfig() : { currency: 'KES', symbol: 'KES' };
-      return (config.symbol || config.currency || 'KES') + ' ' + tipAmountForTier(item.tipTier) + ' tip';
-    }
     return 'Free';
   }
 
@@ -282,7 +242,7 @@
           : '<button type="button" class="store-action wallet-store-action" data-store-action="topup-for-item" data-item="' + item.id + '" data-price="' + item.price + '">Top up to buy (' + item.price.toLocaleString() + ' credits)</button>'
         )
         + '</div>';
-      else action = '<button type="button" class="store-action" data-store-action="tip" data-tier="' + item.tipTier + '">Tip to unlock</button>';
+      else action = '<button type="button" class="store-action" data-store-action="signin">Sign in to buy</button>';
       return '<article class="store-card' + (equippedNow ? ' is-equipped' : '') + '">'
         + '<div class="store-card-art" aria-hidden="true">' + item.icon + (owned ? '' : '<span class="store-lock" aria-label="Locked">🔒</span>') + '</div>'
         + '<strong>' + item.name + '</strong>'
@@ -290,7 +250,7 @@
         + action + '</article>';
     }).join('');
     var customTitle = document.getElementById('store-custom-title');
-    if (customTitle) customTitle.hidden = !(profile && normalizeUnlocks(profile.unlocks).tipTier >= 3);
+    if (customTitle) customTitle.hidden = !profile;
     var titleInput = document.getElementById('store-custom-title-input');
     if (titleInput && profile) titleInput.value = profile.customTitle || '';
   }
@@ -346,16 +306,6 @@
     }
     render();
     return true;
-  }
-
-  function openTip(tier) {
-    selectedAmount = tipAmountForTier(tier);
-    if (window.FeltoraPhone && window.FeltoraPhone.open) {
-      window.FeltoraPhone.open('tip', selectedAmount);
-      return;
-    }
-    var modal = document.getElementById('game-phone-modal');
-    if (modal) modal.hidden = false;
   }
 
   function addPoints(amount, extra) {
@@ -478,7 +428,6 @@
         }
       }
       else if (button.dataset.storeAction === 'equip' && item) equip(item);
-      else if (button.dataset.storeAction === 'tip') openTip(Number(button.dataset.tier));
     });
     var topUp = document.getElementById('store-wallet-topup');
     if (topUp) topUp.addEventListener('click', function() {
@@ -488,7 +437,7 @@
     if (saveTitle) saveTitle.addEventListener('click', function() {
       var input = document.getElementById('store-custom-title-input');
       var profile = account();
-      if (!input || !profile || normalizeUnlocks(profile.unlocks).tipTier < 3) return;
+      if (!input || !profile) return;
       var title = input.value.trim().slice(0, 20);
       if (!title) return;
       save({ customTitle: title, title: title });
@@ -507,14 +456,12 @@
     addPoints: addPoints,
     rankForXp: rankForXp,
     hasTipTier: hasTipTier,
-    openTip: openTip,
     walletAction: walletAction,
     refreshWallet: refreshWallet,
     lookupPlayer: lookupPlayer,
     lookupPlayerIdentity: lookupPlayerIdentity,
     getWallet: currentWallet,
     buyWithWallet: buyWithWallet,
-    tipAmountForTier: tipAmountForTier,
     getPoints: function() {
       var profile = account();
       return normalizePoints(profile && profile.points);

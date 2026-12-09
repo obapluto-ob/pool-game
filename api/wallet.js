@@ -20,7 +20,20 @@ const STORE_PRICES = Object.freeze({
   zara: { category: 'mascots', credits: 500, name: 'Zara' },
   knox: { category: 'mascots', credits: 500, name: 'Knox' },
   grinder: { category: 'titles', credits: 300, name: 'The Grinder' },
-  'night-owl': { category: 'titles', credits: 400, name: 'Night Owl' }
+  'night-owl': { category: 'titles', credits: 400, name: 'Night Owl' },
+  phantom: { category: 'cues', credits: 500, name: 'Phantom' },
+  inferno: { category: 'cues', credits: 1500, name: 'Inferno' },
+  ghost: { category: 'cues', credits: 3000, name: 'Ghost' },
+  'legend-cue': { category: 'cues', credits: 5000, name: 'Legend' },
+  'obsidian-felt': { category: 'felts', credits: 500, name: 'Obsidian' },
+  galaxy: { category: 'felts', credits: 3000, name: 'Galaxy' },
+  'chrome-balls': { category: 'balls', credits: 1500, name: 'Chrome balls' },
+  lena: { category: 'mascots', credits: 1500, name: 'Lena' },
+  dex: { category: 'mascots', credits: 3000, name: 'Dex' },
+  supporter: { category: 'titles', credits: 500, name: 'FELTORA Star' },
+  'flame-title': { category: 'titles', credits: 1500, name: 'Flame' },
+  'ghost-title': { category: 'titles', credits: 3000, name: 'Ghost Tier' },
+  'feltora-legend': { category: 'titles', credits: 5000, name: 'FELTORA Legend' }
 });
 
 function httpError(status, message) {
@@ -190,41 +203,6 @@ function callbackUrl(value, req, params) {
   url.hash = '';
   return url.toString();
 }
-
-async function initializeTip(req, database, identity, body) {
-  const cfg = TIP_CURRENCIES[body.currency] || TIP_CURRENCIES['KES'];
-  const amount = Number(body.amount);
-  if (!Number.isFinite(amount) || amount < cfg.min) {
-    throw httpError(400, 'Invalid tip amount.');
-  }
-  if (!validEmail(body.email)) throw httpError(400, 'Enter a valid email address for your payment receipt.');
-  const url = callbackUrl(body.callbackUrl, req, { tip: 'return' });
-  const reference = 'feltora_tip_' + crypto.randomUUID();
-  const checkout = await paystackRequest('/transaction/initialize', {
-    email: body.email.trim(),
-    amount: Math.round(amount * 100),
-    currency: cfg.currency,
-    reference,
-    callback_url: url,
-    metadata: {
-      paymentKind: 'tip',
-      uid: identity.uid,
-      username: identity.username
-    }
-  });
-  if (!checkout.authorization_url) throw httpError(502, 'Paystack did not return a checkout link.');
-  return { authorizationUrl: checkout.authorization_url, reference };
-}
-
-const TIP_CURRENCIES = {
-  KES: { currency: 'KES', min: 10 },
-  NGN: { currency: 'NGN', min: 100 },
-  GHS: { currency: 'GHS', min: 1 },
-  ZAR: { currency: 'ZAR', min: 5 },
-  USD: { currency: 'USD', min: 1 },
-  GBP: { currency: 'GBP', min: 1 },
-  EUR: { currency: 'EUR', min: 1 }
-};
 
 async function initializeTopUp(req, database, identity, body) {
   const amountKes = Number(body.amountKes);
@@ -508,23 +486,6 @@ async function resumePendingTransfers(database, uid) {
   }
 }
 
-async function verifyTip(req, auth, body) {
-  const payment = await verifyPayment(body.reference);
-  if (payment.reference !== body.reference) throw httpError(409, 'Paystack returned a different payment reference.');
-  if (payment.status !== 'success') throw httpError(409, 'Paystack has not confirmed this tip yet.');
-  const metadata = payment.metadata && typeof payment.metadata === 'object' ? payment.metadata : {};
-  if (metadata.paymentKind && metadata.paymentKind !== 'tip') {
-    throw httpError(400, 'This payment is not a developer tip.');
-  }
-  const token = bearerToken(req);
-  if (token) {
-    let decoded;
-    try { decoded = await auth.verifyIdToken(token); } catch { throw httpError(401, 'Your sign-in expired.'); }
-    if (metadata.uid && metadata.uid !== decoded.uid) throw httpError(403, 'This tip belongs to a different account.');
-  }
-  return { verified: true, reference: payment.reference };
-}
-
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
@@ -532,10 +493,6 @@ module.exports = async function handler(req, res) {
   try {
     const body = parseBody(req.body);
     const { auth, database } = getServices();
-    if (body.action === 'verify-tip') {
-      return res.status(200).json(await verifyTip(req, auth, body));
-    }
-
     const identity = await getIdentity(req, auth, database);
     if (body.action === 'lookup-player') {
       const player = await resolveRecipient(database, body.username);
@@ -543,9 +500,6 @@ module.exports = async function handler(req, res) {
         throw httpError(400, 'You are already in your contacts.');
       }
       return res.status(200).json({ username: player.username, uid: player.uid });
-    }
-    if (body.action === 'initialize-tip') {
-      return res.status(200).json(await initializeTip(req, database, identity, body));
     }
     if (body.action === 'initialize-top-up') {
       return res.status(200).json(await initializeTopUp(req, database, identity, body));

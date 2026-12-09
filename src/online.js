@@ -39,24 +39,26 @@ const FeltoraOnline = (() => {
   }
 
   // ── PeerJS config ────────────────────────────────────────────────
-  // ICE servers are fetched at runtime from Metered so credentials
-  // are never hardcoded in source. Falls back to Google STUN if fetch fails.
-  const METERED_API_KEY = '6bdf4ab04af9476b5e811cdda567b7bd4251';
-  const METERED_URL     = `https://poolgameapp.metered.live/api/v1/turn/credentials?apiKey=${METERED_API_KEY}`;
-
+  // TURN credentials are requested from our same-origin API; STUN remains the fallback.
   const FALLBACK_ICE = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
   ];
 
   let cachedIceServers = null;
+  let cachedIceAt = 0;
 
   async function getIceServers() {
-    if (cachedIceServers) return cachedIceServers;
+    if (cachedIceServers && Date.now() - cachedIceAt < 5 * 60 * 1000) return cachedIceServers;
     try {
-      const res = await fetch(METERED_URL);
+      const res = await fetch('/api/turn-credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       cachedIceServers = await res.json();
+      cachedIceAt = Date.now();
       return cachedIceServers;
     } catch (e) {
       console.warn('[online] failed to fetch TURN credentials, using fallback', e);

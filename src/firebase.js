@@ -220,7 +220,15 @@
 
   // ── FeltoraChat rooms ────────────────────────────────────────────
   function fbSendFChat(roomId, msg) {
-    return fbPush('/fchat/' + roomId + '/messages', msg);
+    var auth = window.FeltoraAuth;
+    if (!auth || !auth.currentUser() || !auth.uid()) {
+      return Promise.reject(new Error('Sign in to send FeltoraChat messages.'));
+    }
+    var payload = Object.assign({}, msg, {
+      from: auth.currentUser(),
+      fromUid: auth.uid()
+    });
+    return fbPush('/fchat/' + roomId + '/messages', payload);
   }
 
   function sortedFChatMessages(data) {
@@ -243,7 +251,7 @@
 
   function fbListenFChat(roomId, onMessages) {
     var messageState = {};
-    return fbListen('/fchat/' + roomId + '/messages', function(data, path, eventName) {
+    return fbListenAuthenticated('/fchat/' + roomId + '/messages', function(data, path, eventName) {
       var cleanPath = typeof path === 'string' ? path.replace(/^\/+|\/+$/g, '') : '';
       if (data === null) {
         if (!cleanPath) messageState = {};
@@ -261,6 +269,8 @@
         }
       }
       onMessages(sortedFChatMessages(messageState));
+    }, function(error) {
+      console.error('FeltoraChat could not connect:', error);
     });
   }
 
@@ -284,26 +294,27 @@
 
   // ── Reactions ────────────────────────────────────────────────────
   function fbAddReaction(convId, msgTs, emoji) {
-    var me = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'Guest';
-    return fbSet('/reactions/' + convId + '/' + msgTs + '/' + me, emoji);
+    var auth = window.FeltoraAuth;
+    if (!auth || !auth.currentUser() || !auth.uid()) {
+      return Promise.reject(new Error('Sign in to react to messages.'));
+    }
+    return fbSet('/reactions/' + convId + '/' + msgTs + '/' + auth.uid(), emoji);
   }
 
   function fbGetReactions(convId) {
     return fbGet('/reactions/' + convId);
   }
 
-  // ── Voice notes (base64 stored in Firebase, not localStorage) ───
-  // Voice notes go under /voicenotes/{roomId}/{pushKey}
-  function fbSaveVoiceNote(convId, base64, fromUser) {
+  // ── Voice notes use the same authenticated chat message stream ───
+  function fbSaveVoiceNote(convId, base64, fromUser, timestamp) {
+    var ts = Number(timestamp) || Date.now();
     if (typeof convId === 'string' && convId.indexOf('dm-') === 0) {
-      return fbSendDM(convId.slice(3), { from: fromUser, text: '', voice: base64, ts: Date.now() });
+      return fbSendDM(convId.slice(3), { from: fromUser, text: '', voice: base64, ts: ts });
     }
-    return fbPush('/voicenotes/' + convId, {
-      from: fromUser,
-      voice: base64,
-      text: '',
-      ts: Date.now()
-    });
+    if (typeof convId === 'string' && convId.indexOf('fchat-') === 0) {
+      return fbSendFChat(convId.slice(6), { from: fromUser, text: '', voice: base64, ts: ts });
+    }
+    return Promise.reject(new Error('Choose a valid private or group conversation for this voice note.'));
   }
 
   // ── Export ───────────────────────────────────────────────────────

@@ -3564,6 +3564,34 @@
   var activeCall = null, callPeer = null, callStream = null, callTimer = null, callSeconds = 0;
   var incomingCallListener = null;
   var CALLS_PATH_PREFIX = '/calls/';
+  var dialToneCtx = null, dialToneInterval = null;
+  function startDialTone() {
+    stopDialTone();
+    try {
+      dialToneCtx = new (window.AudioContext || window.webkitAudioContext)();
+      function ring() {
+        if (!dialToneCtx) return;
+        var t = dialToneCtx.currentTime;
+        [0, 0.6].forEach(function(off) {
+          var osc = dialToneCtx.createOscillator();
+          var gain = dialToneCtx.createGain();
+          osc.frequency.value = 425; osc.type = 'sine';
+          gain.gain.setValueAtTime(0, t+off);
+          gain.gain.linearRampToValueAtTime(0.2, t+off+0.02);
+          gain.gain.setValueAtTime(0.2, t+off+0.38);
+          gain.gain.linearRampToValueAtTime(0, t+off+0.4);
+          osc.connect(gain); gain.connect(dialToneCtx.destination);
+          osc.start(t+off); osc.stop(t+off+0.4);
+        });
+      }
+      ring();
+      dialToneInterval = setInterval(ring, 3000);
+    } catch(e) {}
+  }
+  function stopDialTone() {
+    clearInterval(dialToneInterval); dialToneInterval = null;
+    if (dialToneCtx) { try { dialToneCtx.close(); } catch(e) {} dialToneCtx = null; }
+  }
 
   function initCalls() {
     var contactsList = getCallsContactsList();
@@ -3604,6 +3632,7 @@
 
     function endCall(reason) {
       stopCallTimer();
+      stopDialTone();
       if (activeCall) { try { activeCall.close(); } catch(e){} activeCall = null; }
       if (callStream) { callStream.getTracks().forEach(function(t){t.stop();}); callStream = null; }
       if (callPeer) { try { callPeer.destroy(); } catch(e){} callPeer = null; }
@@ -3661,6 +3690,7 @@
           }).catch(function(){});
           showActiveCall('@' + friendUsername);
           setCallStatus('Ringing\u2026');
+          startDialTone();
           // timeout if no answer in 30s
           var ringTimeout = setTimeout(function() {
             if (activeCall) return;
@@ -3671,6 +3701,7 @@
             activeCall = call;
             call.answer(callStream);
             call.on('stream', function(remoteStream) {
+              stopDialTone();
               setCallStatus('Connected');
               startCallTimer();
               var audio = new Audio();

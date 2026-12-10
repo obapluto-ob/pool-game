@@ -25,6 +25,7 @@ const PHYSICS_STEP = 1 / 60;
 const MAX_FRAME_DELTA = 0.25;
 const TURN_DURATION = 30;
 const COL = ['', '#f2c230', '#2b5fc4', '#d6382f', '#6b3fa0', '#f08a24', '#2e9b5a', '#8b2a2a', '#161616'];
+const NINE_BALL_COLORS = ['', '#f2c230', '#2b5fc4', '#d6382f', '#6b3fa0', '#f08a24', '#2e9b5a', '#8b2a2a', '#161616', '#c78312'];
 const WHITE = '#f7f5ee';
 const cuePalettes = {
   wood:    { main: '#d9b27a', dark: '#5b3a1e', glow: 'rgba(195,144,63,0.32)' },
@@ -117,9 +118,15 @@ function lowestBallOnTable() {
 function updateGameModeLabels() {
   const isNineBall = gameMode === GAME_MODES.nineBall;
   document.getElementById('lobby-mode-name').textContent = isNineBall ? '9-Ball Pool' : '8-Ball Pool';
-  document.getElementById('lobby-rule-mode').textContent = isNineBall ? '◆ 9-ball · lowest first' : '♧ Classic 8-ball';
+  document.getElementById('lobby-rule-mode').textContent = isNineBall ? '◆ 9-ball · glowing target first' : '♧ Classic 8-ball';
   document.getElementById('lobby-rule-foul').textContent = isNineBall ? '⚑ Foul = ball in hand' : '⚑ Fouls = 2 shots';
-  document.getElementById('lobby-rule-end').textContent = isNineBall ? '9 legally pocketed = win' : '8 Scratch = loss';
+  document.getElementById('lobby-rule-end').textContent = isNineBall ? 'Pocket the gold 9 legally = win' : '8 Scratch = loss';
+  const modeHint = document.getElementById('game-mode-hint');
+  if (modeHint) {
+    modeHint.textContent = isNineBall
+      ? '9-Ball: hit the glowing lowest ball first. Any ball can drop; pocket the gold 9 legally to win. A foul gives your opponent cue-ball-in-hand.'
+      : '8-Ball: clear your group, then legally pocket the 8-ball to win.';
+  }
 }
 
 function updateAvatarDisplays() {
@@ -525,10 +532,12 @@ function updatePlayerDisplay() {
     );
     for (const ball of isNineBall || groups[i] ? remainingBalls : []) {
       const marker = document.createElement('span');
-      marker.className = `rack-ball${ball.n > 8 ? ' stripe' : ''}`;
+      marker.className = `rack-ball${!isNineBall && ball.n > 8 ? ' stripe' : ''}`;
       marker.dataset.number = String(ball.n);
-      marker.style.setProperty('--ball-color', COL[ball.n > 8 ? ball.n - 8 : ball.n]);
-      marker.textContent = String(ball.n);
+      marker.style.setProperty('--ball-color', isNineBall
+        ? NINE_BALL_COLORS[ball.n]
+        : COL[ball.n > 8 ? ball.n - 8 : ball.n]);
+      marker.textContent = isNineBall ? '' : String(ball.n);
       marker.setAttribute('aria-hidden', 'true');
       ballRack.append(marker);
     }
@@ -572,12 +581,14 @@ function updateStatusText() {
   if (state === 'over') {
     text = `${playerNames[winner]} wins. ${msg}`;
   } else if (state === 'bot') {
-    text = `${playerNames[turn]} is lining up a shot…`;
+    text = gameMode === GAME_MODES.nineBall && Number.isFinite(lowestBallOnTable())
+      ? `${playerNames[turn]} is lining up a shot at the glowing target (${lowestBallOnTable()})…`
+      : `${playerNames[turn]} is lining up a shot…`;
   } else if (state === 'place') {
     text = `${msg ? `${msg} ` : ''}${playerNames[turn]} has the cue ball in hand. Tap or drag to place it · ${displayedTurnSeconds()}s.`;
   } else if (state === 'aim') {
     const target = gameMode === GAME_MODES.nineBall
-      ? `Target: the lowest ball (${Number.isFinite(lowestBallOnTable()) ? lowestBallOnTable() : 'none'}). Pocket the 9 after legal contact to win.`
+      ? `Hit the glowing lowest ball first (ball ${Number.isFinite(lowestBallOnTable()) ? lowestBallOnTable() : 'none'}). Any ball can drop; pocket the gold 9 legally to win.`
       : groups[turn]
         ? `Target: ${groups[turn] === 'solid' ? 'solids' : 'stripes'}.`
         : 'Open table: hit any numbered ball except the 8.';
@@ -1081,11 +1092,13 @@ function endShot() {
       msg = cueIn
         ? 'Scratch! Opponent gets ball in hand.'
         : !firstHitLegal
-          ? `Foul: hit the lowest ball (${shotTargetBall}) first. Opponent gets ball in hand.`
+          ? firstHit
+            ? `Foul: you hit a different ball first. Hit the glowing target (${shotTargetBall}) first. Opponent gets ball in hand.`
+            : `Foul: the cue ball missed every ball. Aim for the glowing target (${shotTargetBall}) first. Opponent gets ball in hand.`
           : !breakLegal
             ? 'Foul break: pocket a ball or drive four object balls to rails. Opponent gets ball in hand.'
-            : 'Foul: pocket a ball or drive a ball to a rail after contact. Opponent gets ball in hand.';
-      announceGameAction('⚠ ' + msg + ' — tap the table to place it', 5000);
+            : 'Foul: no ball was pocketed or reached a rail after contact. Try a stronger shot. Opponent gets ball in hand.';
+      announceGameAction('⚠ ' + msg + ' — tap the table to place it', 8000);
     } else if (obj.length > 0) {
       state = 'aim';
       msg = p.includes(9)
@@ -1166,7 +1179,7 @@ function endShot() {
       : firstHit === null
         ? 'Foul: cue ball missed everything. Opponent gets 2 shots.'
         : 'Foul: wrong group hit first. Opponent gets 2 shots.';
-    announceGameAction('⚠ ' + msg + ' — tap the table to place it', 5000);
+    announceGameAction('⚠ ' + msg + ' — tap the table to place it', 8000);
   } else if (own) {
     // potted own ball — consume one extra shot if active, keep turn
     if (extraShots > 0) extraShots--;
@@ -1456,24 +1469,36 @@ function drawBall(b, x, y) {
     g.arc(shadowOffsetX, shadowOffsetY, BR * 2, 0, 7);
     g.fill();
   }
+  const isNineBall = gameMode === GAME_MODES.nineBall;
+  const nineBallTarget = isNineBall
+    && (state === 'aim' || state === 'place' || state === 'bot')
+    && b.on && b.n === lowestBallOnTable();
+  if (nineBallTarget) {
+    g.strokeStyle = '#00f0a8';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.arc(0, 0, BR + 4, 0, Math.PI * 2);
+    g.stroke();
+  }
   g.beginPath();
   g.arc(0, 0, BR, 0, 7);
   g.clip();
-  const c = b.n === 0 ? WHITE : COL[b.n > 8 ? b.n - 8 : b.n];
+  const isStripe = b.n > 8 && !isNineBall;
+  const c = b.n === 0 ? WHITE : isNineBall ? NINE_BALL_COLORS[b.n] : COL[b.n > 8 ? b.n - 8 : b.n];
   const isRolling = Math.hypot(b.vx || 0, b.vy || 0) > 0.45;
   if (selectedBallSkin === 'chrome-balls' && isRolling) {
     g.filter = `brightness(${1.06 + Math.sin(performance.now() / 170) * 0.08}) saturate(0.65)`;
   } else if (selectedBallSkin === 'gold-balls') {
     g.filter = 'sepia(.78) saturate(1.35)';
   }
-  g.fillStyle = b.n > 8 || b.n === 0 ? WHITE : c;
+  g.fillStyle = isStripe || b.n === 0 ? WHITE : c;
   g.fillRect(-BR, -BR, 2 * BR, 2 * BR);
   g.filter = 'none';
-  if (b.n > 8) {
+  if (isStripe) {
     g.fillStyle = c;
     g.fillRect(-BR, -5, 2 * BR, 10);
   }
-  if (b.n > 0 && (gameMode === GAME_MODES.nineBall || selectedBallSkin !== 'unmarked-balls')) {
+  if (b.n > 0 && !isNineBall && selectedBallSkin !== 'unmarked-balls') {
     g.fillStyle = WHITE;
     g.beginPath();
     g.arc(0, 0, 5, 0, 7);

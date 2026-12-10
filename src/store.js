@@ -310,7 +310,7 @@
 
   function itemDescription(item) {
     if (item.id === 'unmarked-balls') {
-      return 'Clean color-only look in 8-ball; 9-ball keeps numbers for clear targets.';
+      return 'Clean color-only look. In 9-Ball, a glowing ring marks the legal target.';
     }
     var descriptions = {
       cues: 'A new cue finish. Visual only; shot power stays fair.',

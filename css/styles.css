@@ -769,6 +769,9 @@ h1 {
 }
 .bot-config[hidden] { display: none; }
 .bot-config .mini-label { margin: 0 0 10px; }
+.bot-table-picker { min-width: 0; margin: 12px 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.bot-table-picker legend { padding: 0 5px; color: var(--text); font-size: .72rem; font-weight: 800; }
+.bot-table-picker small { display: block; margin-top: 6px; color: var(--muted); font-size: .62rem; }
 
 .bot-grid {
   display: grid;
@@ -2096,6 +2099,54 @@ button:disabled {
 @keyframes spots-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50%       { opacity: 0.4; transform: scale(0.7); }
+}
+
+/* ── Bot table picker ─────────────────────────────────────────── */
+.bot-table-picker {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  background: var(--panel-soft);
+  margin: 4px 0;
+}
+.bot-table-picker legend {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.bot-table-picker small {
+  display: block;
+  margin-top: 6px;
+  color: var(--faint);
+  font-size: 0.62rem;
+}
+.bot-table-picker .online-table-vote-options {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.bot-table-picker .online-table-vote-options button {
+  flex: 1;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color var(--t-base), border-color var(--t-base), background var(--t-base);
+}
+.bot-table-picker .online-table-vote-options button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 /* ── Cancel spot button ────────────────────────────────────────── */

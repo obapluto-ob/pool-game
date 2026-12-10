@@ -70,6 +70,7 @@ let aimPointerStartAim = 0, aimPointerStartAngle = null, aimPointerSensitivity =
 let powerPullStart = null, powerStartingValue = 50, powerPullAxis = null;
 let botMode = false, botMascot = 'marlow', botDifficulty = 'medium', botTimer = null, botSafetyTimer = null;
 let botTurnToken = 0;
+let botMatchTableShape = 'classic';
 let onlineMode = false;
 let onlineRole = null;
 let onlineLocalPlayer = 0;
@@ -951,7 +952,9 @@ function newGame(options = {}) {
   if (mode !== undefined) gameMode = normalizeGameMode(mode);
   const matchTableShape = onlineMode
     ? (TABLE_SHAPE_IDS.has(tableShape) ? tableShape : 'classic')
-    : botMode ? selectedTableShape : 'classic';
+    : botMode
+      ? (TABLE_SHAPE_IDS.has(tableShape) ? tableShape : botMatchTableShape)
+      : 'classic';
   configureTableShape(matchTableShape);
   const modeSelector = document.getElementById('game-mode');
   if (modeSelector) modeSelector.value = gameMode;
@@ -2608,7 +2611,22 @@ document.getElementById('play-bot').addEventListener('click', (event) => {
   onCfg.hidden = true;
   document.getElementById('play-online').setAttribute('aria-expanded', 'false');
   cfg.hidden = !cfg.hidden;
+  document.querySelectorAll('[data-bot-table]').forEach((button) => {
+    const selected = button.dataset.botTable === botMatchTableShape;
+    button.setAttribute('aria-pressed', String(selected));
+  });
   event.currentTarget.setAttribute('aria-expanded', String(!cfg.hidden));
+});
+
+document.querySelectorAll('[data-bot-table]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const shape = button.dataset.botTable;
+    if (!['classic', 'hexagon-table', 'pentagon-table'].includes(shape)) return;
+    botMatchTableShape = shape;
+    document.querySelectorAll('[data-bot-table]').forEach((option) => {
+      option.setAttribute('aria-pressed', String(option === button));
+    });
+  });
 });
 
 document.getElementById('game-mode').addEventListener('change', (event) => {
@@ -2653,7 +2671,7 @@ document.getElementById('start-bot-match').addEventListener('click', () => {
   document.getElementById('voice-toggle-btn').hidden = true;
   updateLobbyOpponent();
   updateAvatarDisplays();
-  newGame();
+  newGame({ tableShape: botMatchTableShape });
 });
 
 // ── Online lobby UI ──────────────────────────────────────────────

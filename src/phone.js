@@ -3292,6 +3292,431 @@
     });
   }
 
+  // ── Crypto Vault (AES-256-GCM, Web Crypto API) ──────────────────
+  function initVault() {
+    var VAULT_KEY = 'feltora-vault-v1';
+    var VAULT_SALT_KEY = 'feltora-vault-salt';
+    var sessionKey = null; // CryptoKey, held in memory only
+
+    function getEl(id) { return document.getElementById(id); }
+
+    function buf2hex(buf) {
+      return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+    }
+    function hex2buf(hex) {
+      var arr = new Uint8Array(hex.length/2);
+      for (var i=0;i<arr.length;i++) arr[i]=parseInt(hex.slice(i*2,i*2+2),16);
+      return arr.buffer;
+    }
+    function b64(buf) { return btoa(String.fromCharCode.apply(null,new Uint8Array(buf))); }
+    function unb64(s) { var b=atob(s); var u=new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u.buffer; }
+
+    async function deriveKey(password, salt) {
+      var enc = new TextEncoder();
+      var raw = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name:'PBKDF2', salt: salt, iterations:310000, hash:'SHA-256' },
+        raw, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']
+      );
+    }
+
+    async function encryptNote(plaintext) {
+      var iv = crypto.getRandomValues(new Uint8Array(12));
+      var enc = new TextEncoder();
+      var ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv:iv }, sessionKey, enc.encode(plaintext));
+      return b64(iv.buffer) + '.' + b64(ct);
+    }
+
+    async function decryptNote(ciphertext) {
+      var parts = ciphertext.split('.');
+      if (parts.length !== 2) throw new Error('Bad format');
+      var iv = new Uint8Array(unb64(parts[0]));
+      var ct = unb64(parts[1]);
+      var dec = new TextDecoder();
+      return dec.decode(await crypto.subtle.decrypt({ name:'AES-GCM', iv:iv }, sessionKey, ct));
+    }
+
+    function loadRawNotes() {
+      try { return JSON.parse(localStorage.getItem(VAULT_KEY) || '[]'); } catch(e) { return []; }
+    }
+    function saveRawNotes(notes) {
+      try { localStorage.setItem(VAULT_KEY, JSON.stringify(notes)); } catch(e) {}
+    }
+
+    function setLockIndicator(locked) {
+      var ind = getEl('vault-lock-indicator');
+      if (ind) { ind.textContent = locked ? '\ud83d\udd12 Locked' : '\ud83d\udd13 Unlocked'; }
+    }
+
+    function showLockScreen(err) {
+      sessionKey = null;
+      setLockIndicator(true);
+      var ls = getEl('vault-lock-screen'); var ul = getEl('vault-unlocked');
+      if (ls) ls.hidden = false; if (ul) ul.hidden = true;
+      var ed = getEl('vault-editor'); if (ed) ed.hidden = true;
+      if (err) { var e=getEl('vault-lock-error'); if(e){e.textContent=err;e.hidden=false;} }
+    }
+
+    async function renderNotesList() {
+      var list = getEl('vault-notes-list'); if (!list) return;
+      var raw = loadRawNotes();
+      if (!raw.length) { list.innerHTML='<p class="vault-empty">No notes yet. Tap + New Note.</p>'; return; }
+      list.innerHTML = '';
+      for (var i=0;i<raw.length;i++) {
+        var note = raw[i];
+        var btn = document.createElement('button');
+        btn.className = 'vault-note-row';
+        btn.dataset.idx = i;
+        var title = note.title || 'Untitled';
+        var date = note.ts ? new Date(note.ts).toLocaleDateString() : '';
+        btn.innerHTML = '<span class="vault-note-title">\ud83d\udcdd ' + escapePhoneHtml(title) + '</span><span class="vault-note-date">' + date + '</span>';
+        list.appendChild(btn);
+      }
+    }
+
+    function openEditor(idx) {
+      var ed = getEl('vault-editor'); var nl = getEl('vault-notes-list');
+      if (!ed) return;
+      var raw = loadRawNotes();
+      var note = idx >= 0 ? raw[idx] : { title:'', body:'', ts: Date.now() };
+      ed.dataset.idx = idx;
+      var titleEl = getEl('vault-note-title'); var bodyEl = getEl('vault-note-body');
+      var statusEl = getEl('vault-editor-status');
+      if (statusEl) statusEl.hidden = true;
+      if (nl) nl.hidden = true;
+      ed.hidden = false;
+      // decrypt body
+      if (note.body && sessionKey) {
+        decryptNote(note.body).then(function(plain) {
+          if (titleEl) titleEl.value = note.title || '';
+          if (bodyEl) bodyEl.value = plain;
+        }).catch(function() {
+          if (statusEl) { statusEl.textContent='Could not decrypt note.'; statusEl.hidden=false; }
+        });
+      } else {
+        if (titleEl) titleEl.value = '';
+        if (bodyEl) bodyEl.value = '';
+      }
+    }
+
+    function closeEditor() {
+      var ed = getEl('vault-editor'); var nl = getEl('vault-notes-list');
+      if (ed) ed.hidden = true; if (nl) nl.hidden = false;
+    }
+
+    // Wire up buttons
+    var unlockBtn = getEl('vault-unlock-btn');
+    if (unlockBtn) unlockBtn.addEventListener('click', async function() {
+      var pw = (getEl('vault-password') || {}).value || '';
+      if (!pw) { var e=getEl('vault-lock-error'); if(e){e.textContent='Enter a password.';e.hidden=false;} return; }
+      try {
+        var saltHex = localStorage.getItem(VAULT_SALT_KEY);
+        var salt;
+        if (!saltHex) {
+          salt = crypto.getRandomValues(new Uint8Array(16));
+          localStorage.setItem(VAULT_SALT_KEY, buf2hex(salt.buffer));
+        } else {
+          salt = new Uint8Array(hex2buf(saltHex));
+        }
+        sessionKey = await deriveKey(pw, salt);
+        // verify: try decrypting first note if exists
+        var raw = loadRawNotes();
+        if (raw.length && raw[0].body) {
+          await decryptNote(raw[0].body); // throws if wrong password
+        }
+        var ls = getEl('vault-lock-screen'); var ul = getEl('vault-unlocked');
+        if (ls) ls.hidden = true; if (ul) ul.hidden = false;
+        setLockIndicator(false);
+        var errEl = getEl('vault-lock-error'); if (errEl) errEl.hidden = true;
+        var pwEl = getEl('vault-password'); if (pwEl) pwEl.value = '';
+        renderNotesList();
+      } catch(e) {
+        sessionKey = null;
+        var errEl = getEl('vault-lock-error');
+        if (errEl) { errEl.textContent = 'Wrong password or vault is corrupted.'; errEl.hidden = false; }
+      }
+    });
+
+    var lockNowBtn = getEl('vault-lock-now');
+    if (lockNowBtn) lockNowBtn.addEventListener('click', function() { showLockScreen(); });
+
+    var newBtn = getEl('vault-new-btn');
+    if (newBtn) newBtn.addEventListener('click', function() { openEditor(-1); });
+
+    var notesList = getEl('vault-notes-list');
+    if (notesList) notesList.addEventListener('click', function(e) {
+      var row = e.target.closest('.vault-note-row');
+      if (row) openEditor(Number(row.dataset.idx));
+    });
+
+    var saveBtn = getEl('vault-save-btn');
+    if (saveBtn) saveBtn.addEventListener('click', async function() {
+      if (!sessionKey) return;
+      var ed = getEl('vault-editor');
+      var titleEl = getEl('vault-note-title'); var bodyEl = getEl('vault-note-body');
+      var statusEl = getEl('vault-editor-status');
+      var title = (titleEl && titleEl.value.trim()) || 'Untitled';
+      var body  = (bodyEl && bodyEl.value) || '';
+      try {
+        var encrypted = await encryptNote(body);
+        var raw = loadRawNotes();
+        var idx = ed ? Number(ed.dataset.idx) : -1;
+        var note = { title: title, body: encrypted, ts: Date.now() };
+        if (idx >= 0 && idx < raw.length) raw[idx] = note;
+        else raw.push(note);
+        saveRawNotes(raw);
+        closeEditor();
+        renderNotesList();
+      } catch(e) {
+        if (statusEl) { statusEl.textContent = 'Save failed: ' + (e.message||'unknown error'); statusEl.hidden = false; }
+      }
+    });
+
+    var deleteBtn = getEl('vault-delete-btn');
+    if (deleteBtn) deleteBtn.addEventListener('click', function() {
+      var ed = getEl('vault-editor');
+      var idx = ed ? Number(ed.dataset.idx) : -1;
+      if (idx < 0) { closeEditor(); return; }
+      var raw = loadRawNotes();
+      raw.splice(idx, 1);
+      saveRawNotes(raw);
+      closeEditor();
+      renderNotesList();
+    });
+
+    var cancelBtn = getEl('vault-cancel-btn');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeEditor);
+
+    // Auto-lock after 5 min of inactivity
+    var autoLockTimer = null;
+    function resetAutoLock() {
+      clearTimeout(autoLockTimer);
+      if (sessionKey) autoLockTimer = setTimeout(function() { showLockScreen(); }, 5 * 60 * 1000);
+    }
+    var vaultView = document.getElementById('phone-vault');
+    if (vaultView) vaultView.addEventListener('pointerdown', resetAutoLock);
+  }
+
+  // ── Internet Calls (WebRTC via PeerJS + Firebase signaling) ──────
+  var activeCall = null, callPeer = null, callStream = null, callTimer = null, callSeconds = 0;
+  var incomingCallListener = null;
+  var CALLS_PATH_PREFIX = '/calls/';
+
+  function initCalls() {
+    var contactsList = getCallsContactsList();
+    var callsActive  = document.getElementById('calls-active');
+    var incomingOverlay = document.getElementById('incoming-call-overlay');
+    if (!contactsList) return;
+
+    function getCallsContactsList() { return document.getElementById('calls-contacts-list'); }
+
+    function fmtCallTime(s) {
+      var m=Math.floor(s/60); return m+':'+(s%60<10?'0':'')+s%60;
+    }
+
+    function startCallTimer() {
+      callSeconds = 0;
+      var timerEl = document.getElementById('calls-timer');
+      callTimer = setInterval(function() {
+        callSeconds++;
+        if (timerEl) timerEl.textContent = fmtCallTime(callSeconds);
+      }, 1000);
+    }
+
+    function stopCallTimer() { clearInterval(callTimer); callTimer = null; }
+
+    function setCallStatus(msg) {
+      var el = document.getElementById('calls-status'); if (el) el.textContent = msg;
+    }
+
+    function showActiveCall(peerName) {
+      var active = document.getElementById('calls-active');
+      var nameEl = document.getElementById('calls-peer-name');
+      var avatarEl = document.getElementById('calls-peer-avatar');
+      if (nameEl) nameEl.textContent = peerName;
+      if (avatarEl) avatarEl.textContent = peerName.slice(0,1).toUpperCase();
+      if (active) active.hidden = false;
+      if (contactsList) contactsList.style.display = 'none';
+    }
+
+    function endCall(reason) {
+      stopCallTimer();
+      if (activeCall) { try { activeCall.close(); } catch(e){} activeCall = null; }
+      if (callStream) { callStream.getTracks().forEach(function(t){t.stop();}); callStream = null; }
+      if (callPeer) { try { callPeer.destroy(); } catch(e){} callPeer = null; }
+      var active = document.getElementById('calls-active');
+      if (active) active.hidden = true;
+      if (contactsList) contactsList.style.display = '';
+      setCallStatus('Call ended' + (reason ? ': ' + reason : ''));
+      // clean up signaling
+      var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
+      if (me && window.FeltoraFirebase) window.FeltoraFirebase.clearCallSignal(me).catch(function(){});
+    }
+
+    function hideIncoming() {
+      var ov = document.getElementById('incoming-call-overlay');
+      if (ov) ov.hidden = true;
+    }
+
+    function showIncoming(callerName) {
+      var ov = document.getElementById('incoming-call-overlay');
+      var nameEl = document.getElementById('incoming-call-name');
+      var avatarEl = document.getElementById('incoming-call-avatar');
+      if (nameEl) nameEl.textContent = '@' + callerName;
+      if (avatarEl) avatarEl.textContent = callerName.slice(0,1).toUpperCase();
+      if (ov) ov.hidden = false;
+    }
+
+    async function getPeerJS() {
+      if (window.Peer) return window.Peer;
+      return new Promise(function(resolve, reject) {
+        var s = document.createElement('script');
+        s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+        s.onload = function() { resolve(window.Peer); };
+        s.onerror = function() { reject(new Error('PeerJS could not load.')); };
+        document.head.appendChild(s);
+      });
+    }
+
+    async function startCall(friendUsername) {
+      var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
+      if (!me) { showToast('Sign in to make calls.'); return; }
+      if (!window.FeltoraFirebase) { showToast('Calls are unavailable right now.'); return; }
+      try {
+        callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      } catch(e) {
+        showToast('Microphone access is required to make calls.'); return;
+      }
+      try {
+        var Peer = await getPeerJS();
+        var peerId = 'feltora-' + me + '-' + Date.now();
+        callPeer = new Peer(peerId, { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 0 });
+        callPeer.on('open', function() {
+          // signal the callee via Firebase
+          window.FeltoraFirebase.sendCallSignal(friendUsername, {
+            type: 'incoming', from: me, peerId: peerId, ts: Date.now()
+          }).catch(function(e) { showToast('Could not reach ' + friendUsername + '. They may be offline.'); endCall(); });
+          showActiveCall('@' + friendUsername);
+          setCallStatus('Ringing\u2026');
+          // timeout if no answer in 30s
+          var ringTimeout = setTimeout(function() {
+            if (activeCall) return;
+            endCall('No answer');
+          }, 30000);
+          callPeer.on('call', function(call) {
+            clearTimeout(ringTimeout);
+            activeCall = call;
+            call.answer(callStream);
+            call.on('stream', function(remoteStream) {
+              setCallStatus('Connected');
+              startCallTimer();
+              var audio = new Audio();
+              audio.srcObject = remoteStream;
+              audio.play().catch(function(){});
+            });
+            call.on('close', function() { endCall(); });
+            call.on('error', function(e) { endCall(e.message); });
+          });
+        });
+        callPeer.on('error', function(e) { endCall(e.message); });
+      } catch(e) {
+        endCall(e.message);
+        showToast('Call failed: ' + (e.message || 'unknown error'));
+      }
+    }
+
+    async function acceptCall(signal) {
+      var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
+      if (!me) return;
+      hideIncoming();
+      try {
+        callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      } catch(e) { showToast('Microphone access is required to answer calls.'); return; }
+      try {
+        var Peer = await getPeerJS();
+        var myPeerId = 'feltora-' + me + '-ans-' + Date.now();
+        callPeer = new Peer(myPeerId, { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 0 });
+        callPeer.on('open', function() {
+          var call = callPeer.call(signal.peerId, callStream);
+          activeCall = call;
+          showActiveCall('@' + signal.from);
+          setCallStatus('Connecting\u2026');
+          call.on('stream', function(remoteStream) {
+            setCallStatus('Connected');
+            startCallTimer();
+            var audio = new Audio();
+            audio.srcObject = remoteStream;
+            audio.play().catch(function(){});
+          });
+          call.on('close', function() { endCall(); });
+          call.on('error', function(e) { endCall(e.message); });
+          // clear signal so it doesn't re-trigger
+          window.FeltoraFirebase.clearCallSignal(me).catch(function(){});
+        });
+        callPeer.on('error', function(e) { endCall(e.message); });
+      } catch(e) { endCall(e.message); }
+    }
+
+    // Render contacts list for calling
+    function renderCallContacts() {
+      var list = document.getElementById('calls-contacts-list'); if (!list) return;
+      var auth = window.FeltoraAuth;
+      if (!auth || !auth.currentUser()) { list.innerHTML='<p class="calls-hint">Sign in to make calls.</p>'; return; }
+      var friends = typeof getFriends === 'function' ? getFriends() : [];
+      if (!friends.length) { list.innerHTML='<p class="calls-hint">Add contacts first to call them.</p>'; return; }
+      list.innerHTML = friends.map(function(f) {
+        return '<button class="calls-contact-row" data-call="'+escapePhoneHtml(f)+'">'
+          +'<span class="calls-contact-avatar">'+escapePhoneHtml(f.slice(0,1).toUpperCase())+'</span>'
+          +'<span class="calls-contact-name">@'+escapePhoneHtml(f)+'</span>'
+          +'<span class="calls-call-icon">📞</span></button>';
+      }).join('');
+    }
+
+    if (contactsList) contactsList.addEventListener('click', function(e) {
+      var row = e.target.closest('.calls-contact-row');
+      if (row) startCall(row.dataset.call);
+    });
+
+    var endBtn = document.getElementById('calls-end');
+    if (endBtn) endBtn.addEventListener('click', function() { endCall('You ended the call'); });
+
+    var muteBtn = document.getElementById('calls-mute');
+    var muted = false;
+    if (muteBtn) muteBtn.addEventListener('click', function() {
+      muted = !muted;
+      if (callStream) callStream.getAudioTracks().forEach(function(t){ t.enabled = !muted; });
+      muteBtn.style.opacity = muted ? '0.4' : '1';
+    });
+
+    var acceptBtn = document.getElementById('incoming-accept');
+    var rejectBtn = document.getElementById('incoming-reject');
+    var pendingSignal = null;
+    if (acceptBtn) acceptBtn.addEventListener('click', function() { if (pendingSignal) acceptCall(pendingSignal); pendingSignal = null; });
+    if (rejectBtn) rejectBtn.addEventListener('click', function() { hideIncoming(); pendingSignal = null; });
+
+    // Listen for incoming calls via Firebase
+    function startCallListener() {
+      var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
+      if (!me || !window.FeltoraFirebase) return;
+      if (incomingCallListener) { try { incomingCallListener.close(); } catch(e){} }
+      incomingCallListener = window.FeltoraFirebase.listenCallSignal(me, function(data) {
+        if (!data || data.type !== 'incoming') return;
+        if (Date.now() - data.ts > 60000) return; // ignore stale signals
+        if (activeCall) return; // already in a call
+        pendingSignal = data;
+        showIncoming(data.from);
+        // notify via phone banner
+        if (window.FeltoraPhone && window.FeltoraPhone.notify) {
+          window.FeltoraPhone.notify('@' + data.from + ' is calling you');
+        }
+      });
+    }
+
+    // expose renderCallContacts and startCallListener for openApp
+    window._feltoraCallsRender = renderCallContacts;
+    window._feltoraCallsListen = startCallListener;
+  }
+
   function initPhoneApp() {
     var phoneApp = document.getElementById('phone-app');
     if (!phoneApp) return;
@@ -3304,6 +3729,8 @@
     initMusicApp();
     initTrivia();
     initCalculator();
+    initVault();
+    initCalls();
     verifyWalletReturn();
     window.addEventListener('feltora:wallet-updated', function(event) {
       handleWalletUpdate(event.detail);
@@ -3312,6 +3739,7 @@
     window.addEventListener('feltora:auth-changed', function(event) {
       if (event.detail && event.detail.signedIn) {
         pollWalletActivity();
+        if (window._feltoraCallsListen) window._feltoraCallsListen();
         return;
       }
       if (activeDMListener) {
@@ -3338,6 +3766,7 @@
       }
     });
     startWalletActivityMonitor();
+    if (window._feltoraCallsListen) window._feltoraCallsListen();
 
     var contactAdd = document.getElementById('phone-contact-add');
     var contactSearch = document.getElementById('phone-contact-search');
@@ -3409,6 +3838,8 @@
         if (app === 'trivia') {} // initialized at startup
         if (app === 'calculator') {} // initialized at startup
         if (app === 'stopwatch') {} // initialized at startup
+        if (app === 'vault') {} // initialized at startup
+        if (app === 'calls') { if (window._feltoraCallsRender) window._feltoraCallsRender(); }
         if (app === 'snake') {} // initialized at startup
         phoneShowView(app, { source: icon });
         if (app === 'camera') void startPhoneCamera();

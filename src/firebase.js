@@ -525,6 +525,10 @@
     update: fbUpdate,
     push:   fbPush,
     delete: fbDelete,
-    listen: fbListen
+    listen: fbListen,
+    // Call signaling
+    sendCallSignal:   function(roomId, data) { return fbSet('/calls/' + roomId, data); },
+    listenCallSignal: function(roomId, cb)   { return fbListen('/calls/' + roomId, cb); },
+    clearCallSignal:  function(roomId)       { return fbDelete('/calls/' + roomId); }
   };
 })();

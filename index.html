@@ -847,6 +847,14 @@
                       <span class="pai-art pai-calculator"></span>
                       <span>Calculator</span>
                     </button>
+                    <button class="phone-app-icon" data-open="vault" aria-label="Crypto Vault">
+                      <span class="pai-art pai-vault"></span>
+                      <span>Vault</span>
+                    </button>
+                    <button class="phone-app-icon" data-open="calls" aria-label="Calls">
+                      <span class="pai-art pai-calls"></span>
+                      <span>Calls</span>
+                    </button>
                   </div>
                   <div class="phone-dock">
                     <button class="phone-app-icon dock-icon" data-open="feltora" aria-label="FELTORA">
@@ -1010,6 +1018,75 @@
                     </div>
                   </div>
                 </div>
+
+                <!-- Crypto Vault app -->
+                <div class="phone-view" id="phone-vault">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Vault</span><span class="vault-lock-indicator" id="vault-lock-indicator">🔒 Locked</span></div>
+                  <div class="vault-wrap" id="vault-wrap">
+                    <!-- Unlock screen -->
+                    <div id="vault-lock-screen" class="vault-lock-screen">
+                      <div class="vault-lock-icon">🔐</div>
+                      <p class="vault-lock-title">Crypto Vault</p>
+                      <p class="vault-lock-sub">AES-256 encrypted notes.<br>Only you can read them.</p>
+                      <input id="vault-password" class="vault-input" type="password" placeholder="Enter vault password" maxlength="64" autocomplete="current-password">
+                      <button id="vault-unlock-btn" class="vault-btn primary" type="button">Unlock</button>
+                      <p id="vault-lock-error" class="vault-error" hidden></p>
+                      <p class="vault-hint">First time? Set any password — it encrypts your notes locally. <strong>If you forget it, notes cannot be recovered.</strong></p>
+                    </div>
+                    <!-- Unlocked vault -->
+                    <div id="vault-unlocked" class="vault-unlocked" hidden>
+                      <div class="vault-toolbar">
+                        <button id="vault-new-btn" class="vault-btn primary small" type="button">+ New Note</button>
+                        <button id="vault-lock-now" class="vault-btn small" type="button">🔒 Lock</button>
+                      </div>
+                      <div id="vault-notes-list" class="vault-notes-list"></div>
+                      <!-- Note editor -->
+                      <div id="vault-editor" class="vault-editor" hidden>
+                        <input id="vault-note-title" class="vault-input" type="text" placeholder="Note title" maxlength="80">
+                        <textarea id="vault-note-body" class="vault-textarea" placeholder="Write your secret note here…" maxlength="4000"></textarea>
+                        <div class="vault-editor-actions">
+                          <button id="vault-save-btn" class="vault-btn primary small" type="button">Save</button>
+                          <button id="vault-delete-btn" class="vault-btn danger small" type="button">Delete</button>
+                          <button id="vault-cancel-btn" class="vault-btn small" type="button">Cancel</button>
+                        </div>
+                        <p id="vault-editor-status" class="vault-error" hidden></p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Calls app -->
+                <div class="phone-view" id="phone-calls">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Calls</span><span></span></div>
+                  <div class="calls-wrap">
+                    <p class="calls-hint">Free internet calls to FELTORA contacts. Both users need the app open.</p>
+                    <div id="calls-contacts-list" class="calls-contacts-list"></div>
+                    <div id="calls-active" class="calls-active" hidden>
+                      <div class="calls-avatar" id="calls-peer-avatar"></div>
+                      <div class="calls-peer-name" id="calls-peer-name">Calling…</div>
+                      <div class="calls-status" id="calls-status">Connecting…</div>
+                      <div class="calls-timer" id="calls-timer">0:00</div>
+                      <div class="calls-controls">
+                        <button class="calls-ctrl-btn mute" id="calls-mute" type="button" title="Mute">🎤</button>
+                        <button class="calls-ctrl-btn end" id="calls-end" type="button" title="End call">📵</button>
+                        <button class="calls-ctrl-btn speaker" id="calls-speaker" type="button" title="Speaker">🔊</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- Incoming call overlay (shown over any screen) -->
+                <div id="incoming-call-overlay" class="incoming-call-overlay" hidden>
+                  <div class="incoming-call-box">
+                    <div class="incoming-call-avatar" id="incoming-call-avatar"></div>
+                    <div class="incoming-call-name" id="incoming-call-name">Unknown</div>
+                    <div class="incoming-call-label">Incoming call…</div>
+                    <div class="incoming-call-actions">
+                      <button id="incoming-accept" class="calls-ctrl-btn accept" type="button">📞</button>
+                      <button id="incoming-reject" class="calls-ctrl-btn end" type="button">📵</button>
+                    </div>
+                  </div>
+                </div>
+
                 <div class="phone-view" id="phone-camera">
                   <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Camera</span><span></span></div>
                   <div class="phone-camera-workspace">

@@ -66,6 +66,7 @@ let lastOnlineStateAt = 0;
 let lastOnlineTurnSecond = 0;
 let aimPointerId = null, placePointerId = null, powerPointerId = null, powerPointerActive = false;
 let aimHandleActive = false;
+let aimPointerStartAim = 0, aimPointerStartAngle = null, aimPointerSensitivity = 0.45;
 let powerPullStart = null, powerStartingValue = 50, powerPullAxis = null;
 let botMode = false, botMascot = 'marlow', botDifficulty = 'medium', botTimer = null, botSafetyTimer = null;
 let botTurnToken = 0;
@@ -88,6 +89,8 @@ let firstHit = null, eightBallReadyAtShot = false;
 let gameMode = GAME_MODES.eightBall;
 let shotTargetBall = null, railContactAfterFirstHit = false;
 let nineBallBreak = false, ballsRailContactedAfterFirstHit = new Set();
+let pushOutAvailable = false, pushOutArmed = false, pushOutShot = false, pushOutChoicePending = false;
+let breakBallsCrossedHeadString = new Set(), threeBallChoicePending = false;
 let extraShots = 0; // 2-shot rule: opponent gets 2 shots after a foul
 let localFoulBonus = 0;
 let foulCounts = [0, 0];
@@ -102,6 +105,12 @@ const recentPhysicalSounds = [];
 let lastImpactSoundAt = 0;
 let lastRollingSampleAt = 0;
 const audioSettings = { master: 0.75, music: 0.18, effects: 0.55 };
+
+function canActOnCurrentTurn() {
+  if (botMode && turn === 1) return false;
+  if (!onlineMode) return true;
+  return onlineRole === 'host' ? turn === 0 : onlineRole === 'guest' && turn === 1;
+}
 
 function tableGeometry(shape = activeTableShape) {
   const polygons = {
@@ -231,13 +240,13 @@ function lowestBallOnTable() {
 function updateGameModeLabels() {
   const isNineBall = gameMode === GAME_MODES.nineBall;
   document.getElementById('lobby-mode-name').textContent = isNineBall ? '9-Ball Pool' : '8-Ball Pool';
-  document.getElementById('lobby-rule-mode').textContent = isNineBall ? '◆ 9-ball · glowing target first' : '♧ Classic 8-ball';
-  document.getElementById('lobby-rule-foul').textContent = isNineBall ? '⚑ Foul = ball in hand' : '⚑ Fouls = 2 shots';
-  document.getElementById('lobby-rule-end').textContent = isNineBall ? 'Pocket the gold 9 legally = win' : '8 Scratch = loss';
+  document.getElementById('lobby-rule-mode').textContent = isNineBall ? '◆ 9-ball · lowest ball first' : '♧ Classic 8-ball';
+  document.getElementById('lobby-rule-foul').textContent = isNineBall ? '⚑ Fouls = ball in hand' : '⚑ Fouls = 2 shots';
+  document.getElementById('lobby-rule-end').textContent = isNineBall ? 'Legal 9 wins · push-out after break' : '8 Scratch = loss';
   const modeHint = document.getElementById('game-mode-hint');
   if (modeHint) {
     modeHint.textContent = isNineBall
-      ? '9-Ball: hit the glowing lowest ball first. Any ball can drop; pocket the gold 9 legally to win. A foul gives your opponent cue-ball-in-hand.'
+      ? '9-Ball: hit the lowest ball first; any ball can drop. A break must pocket or send 3 balls past the head string. After a legal break you may push out; after a short break, your opponent may accept or return it. Fouls give ball-in-hand; pocket the 9 legally to win.'
       : '8-Ball: clear your group, then legally pocket the 8-ball to win.';
   }
 }
@@ -713,22 +722,46 @@ function updateStatusText() {
       : `${playerNames[turn]} is lining up a shot…`;
   } else if (state === 'place') {
     text = `${msg ? `${msg} ` : ''}${playerNames[turn]} has the cue ball in hand. Tap or drag to place it · ${displayedTurnSeconds()}s.`;
+  } else if (state === 'pushout-choice') {
+    text = `${playerNames[turn]} chooses: take the push-out shot or pass it back · ${displayedTurnSeconds()}s.`;
+  } else if (state === 'threeball-choice') {
+    text = `${playerNames[turn]}: accept this break or return the table to the breaker · ${displayedTurnSeconds()}s.`;
   } else if (state === 'aim') {
     const target = gameMode === GAME_MODES.nineBall
-      ? `Hit the glowing lowest ball first (ball ${Number.isFinite(lowestBallOnTable()) ? lowestBallOnTable() : 'none'}). Any ball can drop; pocket the gold 9 legally to win.`
+      ? `Hit the glowing lowest ball first (ball ${Number.isFinite(lowestBallOnTable()) ? lowestBallOnTable() : 'none'}). Any ball can drop; pocket the gold 9 legally to win.${pushOutAvailable ? ' Push out is available after the break.' : ''}`
       : groups[turn]
         ? `Target: ${groups[turn] === 'solid' ? 'solids' : 'stripes'}.`
         : 'Open table: hit any numbered ball except the 8.';
     const powerInstruction = isHorizontalPowerBar()
       ? 'drag right or pull up on the power control and release to shoot.'
       : 'pull up on the power control and release to shoot.';
-    text = `${msg ? `${msg} ` : ''}${playerNames[turn]}’s turn · ${displayedTurnSeconds()}s. ${target} Drag the cue butt or aim on the table, then ${powerInstruction}`;
+    text = `${msg ? `${msg} ` : ''}${playerNames[turn]}’s turn · ${displayedTurnSeconds()}s. ${target} Drag around the cue to aim gently; the arrows adjust 0.5°. Then ${powerInstruction}`;
   } else if (state === 'rolling') {
     text = 'Balls rolling…';
   }
   status.textContent = text;
+  const canControlTurn = canActOnCurrentTurn();
+  const nineBallActions = document.getElementById('nine-ball-actions');
+  const pushOutToggle = document.getElementById('push-out-toggle');
+  const takePushOut = document.getElementById('push-out-take');
+  const returnPushOut = document.getElementById('push-out-return');
+  const acceptBreak = document.getElementById('three-ball-accept');
+  const returnBreak = document.getElementById('three-ball-return');
+  if (nineBallActions && pushOutToggle && takePushOut && returnPushOut && acceptBreak && returnBreak) {
+    const showPushOut = gameMode === GAME_MODES.nineBall && state === 'aim' && pushOutAvailable && canControlTurn;
+    const showChoice = gameMode === GAME_MODES.nineBall && state === 'pushout-choice' && pushOutChoicePending && canControlTurn;
+    const showBreakChoice = gameMode === GAME_MODES.nineBall && state === 'threeball-choice' && threeBallChoicePending && canControlTurn;
+    nineBallActions.hidden = !showPushOut && !showChoice && !showBreakChoice;
+    pushOutToggle.hidden = !showPushOut;
+    pushOutToggle.textContent = pushOutArmed ? 'Push-out selected · cancel' : 'Push out';
+    pushOutToggle.setAttribute('aria-pressed', String(pushOutArmed));
+    takePushOut.hidden = !showChoice;
+    returnPushOut.hidden = !showChoice;
+    acceptBreak.hidden = !showBreakChoice;
+    returnBreak.hidden = !showBreakChoice;
+  }
   const powerBox = document.getElementById('power-box');
-  const canShoot = state === 'aim' && !(botMode && turn === 1);
+  const canShoot = state === 'aim' && canControlTurn;
   const horizontalPowerBar = isHorizontalPowerBar();
   powerBox.hidden = false;
   powerBox.setAttribute('aria-disabled', String(!canShoot));
@@ -933,8 +966,7 @@ function newGame(options = {}) {
     slots = new Array(9);
     slots[0] = 1;
     slots[4] = 9;
-    slots[8] = 2;
-    const rest = [3, 4, 5, 6, 7, 8];
+    const rest = [2, 3, 4, 5, 6, 7, 8];
     rackShuffle(rest);
     let ri = 0;
     for (let i = 0; i < slots.length; i++) {
@@ -988,7 +1020,14 @@ function newGame(options = {}) {
   railContactAfterFirstHit = false;
   ballsRailContactedAfterFirstHit = new Set();
   nineBallBreak = gameMode === GAME_MODES.nineBall;
+  pushOutAvailable = false;
+  pushOutArmed = false;
+  pushOutShot = false;
+  pushOutChoicePending = false;
+  breakBallsCrossedHeadString = new Set();
+  threeBallChoicePending = false;
   aimPointerId = null;
+  aimPointerStartAngle = null;
   placePointerId = null;
   powerPointerId = null;
   powerPullStart = null;
@@ -1061,6 +1100,9 @@ function physics() {
       if (b.on) {
         b.x += b.vx / N;
         b.y += b.vy / N;
+        if (nineBallBreak && b !== cue && b.x < HEAD_STRING) {
+          breakBallsCrossedHeadString.add(b.n);
+        }
       }
     }
     for (let i = 0; i < balls.length; i++) {
@@ -1141,13 +1183,20 @@ function endShot() {
   const cueIn = p.includes(0);
   const obj = p.filter((n) => n > 0);
   if (gameMode === GAME_MODES.nineBall) {
+    const wasBreakShot = nineBallBreak;
     const firstHitLegal = firstHit !== null && firstHit.n === shotTargetBall;
-    const breakLegal = !nineBallBreak || obj.length > 0 || ballsRailContactedAfterFirstHit.size >= 4;
-    const foul = cueIn || !firstHitLegal || !breakLegal || (!obj.length && !railContactAfterFirstHit && !nineBallBreak);
+    const breakLegal = !wasBreakShot || obj.length > 0 || ballsRailContactedAfterFirstHit.size >= 4;
+    const ballsAcrossHeadString = new Set([...obj, ...breakBallsCrossedHeadString]);
+    const breakRuleFailed = wasBreakShot && breakLegal && ballsAcrossHeadString.size < 3;
+    const foul = cueIn
+      || (!pushOutShot && !firstHitLegal)
+      || (!pushOutShot && !breakLegal)
+      || (!pushOutShot && !obj.length && !railContactAfterFirstHit && !wasBreakShot);
     nineBallBreak = false;
+    breakBallsCrossedHeadString = new Set();
     msg = '';
 
-    if (p.includes(9) && !foul) {
+    if (p.includes(9) && !foul && !pushOutShot && !breakRuleFailed) {
       winner = me;
       state = 'over';
       msg = 'The 9-ball was legally pocketed. Victory.';
@@ -1162,6 +1211,11 @@ function endShot() {
       triggerFoulFlash();
       foulCounts[me]++;
       localFoulBonus = foulCounts[1 - onlineLocalPlayer] * 10;
+      pushOutAvailable = false;
+      pushOutArmed = false;
+      pushOutShot = false;
+      pushOutChoicePending = false;
+      threeBallChoicePending = false;
       cue.on = true;
       cue.vx = cue.vy = 0;
       turn = 1 - me;
@@ -1177,12 +1231,33 @@ function endShot() {
             ? 'Foul break: pocket a ball or drive four object balls to rails. Opponent gets ball in hand.'
             : 'Foul: no ball was pocketed or reached a rail after contact. Try a stronger shot. Opponent gets ball in hand.';
       announceGameAction('⚠ ' + msg + ' — tap the table to place it', 8000);
+    } else if (pushOutShot) {
+      pushOutShot = false;
+      pushOutArmed = false;
+      pushOutAvailable = false;
+      pushOutChoicePending = true;
+      turn = 1 - me;
+      state = 'pushout-choice';
+      msg = 'Push-out played. Choose who shoots next.';
+    } else if (breakRuleFailed) {
+      pushOutAvailable = false;
+      pushOutArmed = false;
+      threeBallChoicePending = true;
+      turn = 1 - me;
+      state = 'threeball-choice';
+      msg = p.includes(9)
+        ? 'Short break: the 9 was spotted. Accept the table or return it to the breaker.'
+        : 'Short break: accept the table or return it to the breaker.';
     } else if (obj.length > 0) {
+      pushOutAvailable = wasBreakShot;
+      pushOutArmed = false;
       state = 'aim';
       msg = p.includes(9)
-        ? 'The 9-ball was spotted after the foul. Continue your turn.'
+        ? 'The 9-ball was spotted. Continue your turn.'
         : 'Ball potted. Shoot again.';
     } else {
+      pushOutAvailable = wasBreakShot;
+      pushOutArmed = false;
       turn = 1 - me;
       state = 'aim';
       msg = '';
@@ -1303,7 +1378,8 @@ function shoot(contactPoint = strikePoint) {
       type: 'shoot',
       angle: aim,
       power: Number(document.getElementById('pw').value),
-      strikePoint: shotPoint
+      strikePoint: shotPoint,
+      pushOut: pushOutArmed
     });
     return;
   }
@@ -1313,6 +1389,9 @@ function shoot(contactPoint = strikePoint) {
     ui();
     return;
   }
+  pushOutShot = gameMode === GAME_MODES.nineBall && pushOutAvailable && pushOutArmed;
+  if (pushOutAvailable) pushOutAvailable = false;
+  pushOutArmed = false;
   const sp = 46 * (power / 100) ** 1.06;
   shotSideSpin = shotPoint.x * sp;
   shotFollowSpin = -shotPoint.y * sp;
@@ -1454,12 +1533,22 @@ function placeBotCueBall() {
   aim = Math.atan2(TABLE_CENTER_Y - cue.y, FOOT_SPOT - cue.x);
 }
 
-function finishBotTurn(needsPlacement, token, useFallback) {
+function finishBotTurn(needsPlacement, token, useFallback, needsPushOutChoice = false, needsThreeBallChoice = false) {
   if (token !== botTurnToken || !botMode || turn !== 1 || state !== 'bot') return;
   if (!document.getElementById('game-screen').classList.contains('active')) return;
 
   window.clearTimeout(botTimer);
   botTimer = null;
+  if (needsPushOutChoice || needsThreeBallChoice) {
+    if (needsThreeBallChoice) {
+      state = 'threeball-choice';
+      resolveThreeBallBreak(true);
+      return;
+    }
+    state = 'pushout-choice';
+    choosePushOut(true);
+    return;
+  }
   if (needsPlacement) placeBotCueBall();
 
   let shot;
@@ -1483,19 +1572,21 @@ function finishBotTurn(needsPlacement, token, useFallback) {
 
 function scheduleBotTurn() {
   if (!botMode || turn !== 1 || !document.getElementById('game-screen').classList.contains('active')) return;
-  if (state !== 'aim' && state !== 'place') return;
+  if (state !== 'aim' && state !== 'place' && state !== 'pushout-choice' && state !== 'threeball-choice') return;
   clearBotTimers();
   const needsPlacement = state === 'place';
+  const needsPushOutChoice = state === 'pushout-choice';
+  const needsThreeBallChoice = state === 'threeball-choice';
   const token = botTurnToken;
   state = 'bot';
   ui();
   botTimer = window.setTimeout(() => {
     botTimer = null;
-    finishBotTurn(needsPlacement, token, false);
+    finishBotTurn(needsPlacement, token, false, needsPushOutChoice, needsThreeBallChoice);
   }, botDifficulty === 'easy' ? 1100 : 850);
   botSafetyTimer = window.setTimeout(() => {
     console.warn('Bot turn exceeded 5 seconds; using a fallback shot.');
-    finishBotTurn(needsPlacement, token, true);
+    finishBotTurn(needsPlacement, token, true, needsPushOutChoice, needsThreeBallChoice);
   }, 5000);
 }
 
@@ -2018,6 +2109,16 @@ function pos(e) {
   );
 }
 
+function angularDifference(next, current) {
+  return Math.atan2(Math.sin(next - current), Math.cos(next - current));
+}
+
+function pointerAimAngle(point) {
+  return aimHandleActive
+    ? Math.atan2(cue.y - point.y, cue.x - point.x)
+    : Math.atan2(point.y - cue.y, point.x - cue.x);
+}
+
 function isPortraitMobile() {
   return window.matchMedia('(max-width: 680px) and (orientation: portrait)').matches;
 }
@@ -2025,15 +2126,17 @@ function isPortraitMobile() {
 function track(e) {
   if (!document.getElementById('game-screen').classList.contains('active')) return;
   if (state !== 'aim' && state !== 'place') return;
-  if (botMode && turn === 1) return;
-  if (onlineMode && onlineRole === 'guest' && turn === 0) return; // guest can't control host's turn
+  if (!canActOnCurrentTurn()) return;
   if (state === 'aim') {
     if (e.pointerId !== aimPointerId) return;
     ptr = pos(e);
-    if (aimHandleActive) {
-      aim = Math.atan2(cue.y - ptr.y, cue.x - ptr.x);
-    } else if (Math.hypot(ptr.x - cue.x, ptr.y - cue.y) >= 2 * BR) {
-      aim = Math.atan2(ptr.y - cue.y, ptr.x - cue.x);
+    if (aimPointerStartAngle === null && Math.hypot(ptr.x - cue.x, ptr.y - cue.y) >= 2 * BR) {
+      aimPointerStartAngle = pointerAimAngle(ptr);
+      aimPointerStartAim = aim;
+    } else if (aimPointerStartAngle !== null) {
+      const pointerAngle = pointerAimAngle(ptr);
+      aim = aimPointerStartAim
+        + angularDifference(pointerAngle, aimPointerStartAngle) * aimPointerSensitivity;
     }
     if (onlineMode) {
       window.FeltoraOnline.send({ type: 'aim', angle: aim });
@@ -2052,7 +2155,7 @@ function track(e) {
 cv.addEventListener('pointermove', track);
 cv.addEventListener('pointerdown', (e) => {
   if (!document.getElementById('game-screen').classList.contains('active')) return;
-  if (botMode && turn === 1) return;
+  if (!canActOnCurrentTurn()) return;
   if (state === 'aim') {
     aimPointerId = e.pointerId;
     const point = pos(e);
@@ -2062,6 +2165,11 @@ cv.addEventListener('pointerdown', (e) => {
     const across = Math.abs((point.x - cue.x) * directionY - (point.y - cue.y) * directionX);
     const pullback = 16 + Number(document.getElementById('pw').value) * 0.55;
     aimHandleActive = behind <= -10 && behind >= -(pullback + 240) && across <= 18;
+    aimPointerStartAim = aim;
+    aimPointerStartAngle = Math.hypot(point.x - cue.x, point.y - cue.y) >= 2 * BR
+      ? pointerAimAngle(point)
+      : null;
+    aimPointerSensitivity = e.pointerType === 'touch' ? 0.4 : 0.55;
   }
   else if (state === 'place') placePointerId = e.pointerId;
   else return;
@@ -2073,6 +2181,7 @@ cv.addEventListener('pointerup', (e) => {
     track(e);
     aimPointerId = null;
     aimHandleActive = false;
+    aimPointerStartAngle = null;
   }
   if (e.pointerId === placePointerId) {
     track(e);
@@ -2092,7 +2201,11 @@ cv.addEventListener('pointerup', (e) => {
   }
 });
 cv.addEventListener('pointercancel', (e) => {
-  if (e.pointerId === aimPointerId) { aimPointerId = null; aimHandleActive = false; }
+  if (e.pointerId === aimPointerId) {
+    aimPointerId = null;
+    aimHandleActive = false;
+    aimPointerStartAngle = null;
+  }
   if (e.pointerId === placePointerId) placePointerId = null;
 });
 
@@ -2154,7 +2267,7 @@ cueBallMap.addEventListener('keydown', (event) => {
 
 const powerBox = document.getElementById('power-box');
 powerBox.addEventListener('pointerdown', (event) => {
-  if (state !== 'aim' || (botMode && turn === 1)) return;
+  if (state !== 'aim' || !canActOnCurrentTurn()) return;
   event.preventDefault();
   powerPointerActive = true;
   powerPointerId = event.pointerId;
@@ -2177,7 +2290,7 @@ powerBox.addEventListener('pointerup', (event) => {
   powerPullStart = null;
   powerPullAxis = null;
   powerBox.classList.remove('power-charging');
-  if (state === 'aim' && !(botMode && turn === 1)) shoot();
+  if (state === 'aim' && canActOnCurrentTurn()) shoot();
 });
 powerBox.addEventListener('pointercancel', (event) => {
   if (event.pointerId !== powerPointerId) return;
@@ -2239,12 +2352,73 @@ document.getElementById('rematch').addEventListener('click', () => {
   }
 });
 function adjustAim(direction) {
-  if (state !== 'aim') return;
-  aim += direction * 0.04;
+  if (state !== 'aim' || !canActOnCurrentTurn()) return;
+  aim += direction * Math.PI / 360;
+  if (onlineMode) window.FeltoraOnline.send({ type: 'aim', angle: aim });
 }
 
 document.getElementById('aim-left').addEventListener('click', () => adjustAim(-1));
 document.getElementById('aim-right').addEventListener('click', () => adjustAim(1));
+
+function togglePushOut() {
+  if (state !== 'aim' || !canActOnCurrentTurn() || !pushOutAvailable || gameMode !== GAME_MODES.nineBall) return;
+  pushOutArmed = !pushOutArmed;
+  if (onlineMode && onlineRole === 'guest') {
+    window.FeltoraOnline.send({ type: 'push-out-toggle', armed: pushOutArmed });
+  } else if (onlineMode && onlineRole === 'host') {
+    sendOnlineState();
+  }
+  ui();
+}
+
+function choosePushOut(takeShot) {
+  if (state !== 'pushout-choice' || !pushOutChoicePending) return;
+  if (onlineMode && onlineRole === 'guest') {
+    window.FeltoraOnline.send({ type: 'push-out-choice', takeShot });
+    return;
+  }
+  pushOutChoicePending = false;
+  pushOutAvailable = false;
+  pushOutArmed = false;
+  turn = takeShot ? turn : 1 - turn;
+  state = 'aim';
+  aim = Math.atan2(TABLE_CENTER_Y - cue.y, FOOT_SPOT - cue.x);
+  turnRemaining = TURN_DURATION;
+  msg = takeShot ? `${playerNames[turn]} takes the shot.` : `${playerNames[turn]} receives the shot back.`;
+  ui();
+  if (onlineMode && onlineRole === 'host') sendOnlineState();
+  scheduleBotTurn();
+}
+
+function resolveThreeBallBreak(acceptTable) {
+  if (state !== 'threeball-choice' || !threeBallChoicePending) return;
+  if (onlineMode && onlineRole === 'guest') {
+    window.FeltoraOnline.send({ type: 'three-ball-break-choice', acceptTable });
+    return;
+  }
+  threeBallChoicePending = false;
+  pushOutArmed = false;
+  if (acceptTable) {
+    pushOutAvailable = false;
+    msg = `${playerNames[turn]} accepts the table.`;
+  } else {
+    turn = 1 - turn;
+    pushOutAvailable = true;
+    msg = `Break returned. ${playerNames[turn]} may play a push-out.`;
+  }
+  state = 'aim';
+  aim = Math.atan2(TABLE_CENTER_Y - cue.y, FOOT_SPOT - cue.x);
+  turnRemaining = TURN_DURATION;
+  ui();
+  if (onlineMode && onlineRole === 'host') sendOnlineState();
+  scheduleBotTurn();
+}
+
+document.getElementById('push-out-toggle').addEventListener('click', togglePushOut);
+document.getElementById('push-out-take').addEventListener('click', () => choosePushOut(true));
+document.getElementById('push-out-return').addEventListener('click', () => choosePushOut(false));
+document.getElementById('three-ball-accept').addEventListener('click', () => resolveThreeBallBreak(true));
+document.getElementById('three-ball-return').addEventListener('click', () => resolveThreeBallBreak(false));
 
 const gameTools = document.querySelector('.game-tools');
 const focusViewButton = document.getElementById('focus-view-btn');
@@ -2373,7 +2547,7 @@ document.getElementById('theme-toggle').addEventListener('click', () => {
   applyTheme(current === 'dark' ? 'light' : 'dark');
 });
 powerBox.addEventListener('keydown', (event) => {
-  if (state !== 'aim' || (botMode && turn === 1)) return;
+  if (state !== 'aim' || !canActOnCurrentTurn()) return;
   if (['ArrowLeft', 'ArrowDown'].includes(event.key)) {
     event.preventDefault();
     setPower(Number(document.getElementById('pw').value) - 5);
@@ -2824,6 +2998,7 @@ function sendOnlineState() {
     mode: gameMode,
     balls: balls.map((b) => ({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, on: b.on })),
     state, turn, groups, groupBallNumbers, extraShots, foulCounts, msg, winner, turnRemaining,
+    pushOutAvailable, pushOutArmed, pushOutChoicePending, threeBallChoicePending,
     aim:   aim,
     power: Number(document.getElementById('pw').value)
   });
@@ -2881,6 +3056,10 @@ function handleOnlineMsg(msg_) {
     groups = msg_.groups;
     groupBallNumbers = msg_.groupBallNumbers;
     extraShots = msg_.extraShots;
+    pushOutAvailable = msg_.pushOutAvailable === true;
+    pushOutArmed = msg_.pushOutArmed === true;
+    pushOutChoicePending = msg_.pushOutChoicePending === true;
+    threeBallChoicePending = msg_.threeBallChoicePending === true;
     if (Array.isArray(msg_.foulCounts) && msg_.foulCounts.length === 2) {
       foulCounts = msg_.foulCounts.map((count) => Math.max(0, Number(count) || 0));
       localFoulBonus = foulCounts[1 - onlineLocalPlayer] * 10;
@@ -2908,7 +3087,28 @@ function handleOnlineMsg(msg_) {
         && Number.isFinite(msg_.angle) && Number.isFinite(msg_.power)) {
       aim = msg_.angle;
       setPower(msg_.power);
+      pushOutArmed = msg_.pushOut === true && pushOutAvailable;
       shoot(msg_.strikePoint || { x: 0, y: 0 });
+    }
+    return;
+  }
+  if (msg_.type === 'push-out-toggle' && onlineRole === 'host') {
+    if (state === 'aim' && turn === 1 && pushOutAvailable) {
+      pushOutArmed = msg_.armed === true;
+      ui();
+      sendOnlineState();
+    }
+    return;
+  }
+  if (msg_.type === 'push-out-choice' && onlineRole === 'host') {
+    if (state === 'pushout-choice' && turn === 1 && pushOutChoicePending) {
+      choosePushOut(msg_.takeShot === true);
+    }
+    return;
+  }
+  if (msg_.type === 'three-ball-break-choice' && onlineRole === 'host') {
+    if (state === 'threeball-choice' && turn === 1 && threeBallChoicePending) {
+      resolveThreeBallBreak(msg_.acceptTable === true);
     }
     return;
   }
@@ -2956,13 +3156,17 @@ function setProfileAvatar(avatar, syncProfile = false) {
 
 window.addEventListener('keydown', (e) => {
   if (e.target === powerBox) return;
-  if (e.code === 'Space' && document.getElementById('game-screen').classList.contains('active')) {
+  if (e.code === 'Space' && document.getElementById('game-screen').classList.contains('active') && canActOnCurrentTurn()) {
     e.preventDefault();
     shoot();
-  } else if (document.getElementById('game-screen').classList.contains('active') && state === 'aim' && e.key === 'ArrowLeft') {
-    aim -= e.shiftKey ? 0.05 : 0.006;
-  } else if (document.getElementById('game-screen').classList.contains('active') && state === 'aim' && e.key === 'ArrowRight') {
-    aim += e.shiftKey ? 0.05 : 0.006;
+  } else if (document.getElementById('game-screen').classList.contains('active') && state === 'aim' && canActOnCurrentTurn() && e.key === 'ArrowLeft') {
+    e.preventDefault();
+    aim -= e.shiftKey ? Math.PI / 180 : Math.PI / 720;
+    if (onlineMode) window.FeltoraOnline.send({ type: 'aim', angle: aim });
+  } else if (document.getElementById('game-screen').classList.contains('active') && state === 'aim' && canActOnCurrentTurn() && e.key === 'ArrowRight') {
+    e.preventDefault();
+    aim += e.shiftKey ? Math.PI / 180 : Math.PI / 720;
+    if (onlineMode) window.FeltoraOnline.send({ type: 'aim', angle: aim });
   }
 });
 
@@ -3035,13 +3239,14 @@ function frame(t) {
   const dt = last === null ? 0 : Math.min(MAX_FRAME_DELTA, (t - last) / 1000);
   last = t;
   if (document.getElementById('game-screen').classList.contains('active')
-      && (state === 'aim' || state === 'place')
+      && (state === 'aim' || state === 'place' || state === 'pushout-choice' || state === 'threeball-choice')
       && (!onlineMode || onlineRole === 'host')) {
     const priorSecond = Math.ceil(turnRemaining);
     turnRemaining = Math.max(0, turnRemaining - dt);
     if (turnRemaining === 0) {
       const expiredState = state;
-      turn = 1 - turn;
+      const decisionExpired = expiredState === 'pushout-choice' || expiredState === 'threeball-choice';
+      if (!decisionExpired) turn = 1 - turn;
       turnRemaining = TURN_DURATION;
       aimPointerId = null;
       placePointerId = null;
@@ -3059,10 +3264,28 @@ function frame(t) {
         cue.x = HEAD_STRING;
         cue.y = TABLE_CENTER_Y;
       }
+      if (expiredState === 'pushout-choice') {
+        pushOutChoicePending = false;
+        pushOutAvailable = false;
+        pushOutArmed = false;
+        msg = 'Choice expired. The incoming player takes the shot.';
+      } else if (expiredState === 'threeball-choice') {
+        threeBallChoicePending = false;
+        pushOutAvailable = false;
+        pushOutArmed = false;
+        msg = 'Choice expired. The table is accepted.';
+      } else {
+        pushOutAvailable = false;
+        pushOutArmed = false;
+      }
       state = 'aim';
       aim = Math.atan2(TABLE_CENTER_Y - cue.y, FOOT_SPOT - cue.x);
-      msg = 'Turn expired. Your turn.';
-      announceGameAction('⏰ Time\'s up! Turn passed.');
+      if (!decisionExpired) msg = 'Turn expired. Your turn.';
+      announceGameAction(expiredState === 'pushout-choice'
+        ? '⏰ Choice expired — taking the shot.'
+        : expiredState === 'threeball-choice'
+          ? '⏰ Choice expired — table accepted.'
+          : '⏰ Time\'s up! Turn passed.');
       if (expiredState === 'place') announceGameAction('🔴 Cue ball in hand — tap the table to place it', 5000);
       requestSound('menu');
       ui();
@@ -3101,10 +3324,10 @@ function frame(t) {
   }
   if (onlineMode && onlineRole === 'guest'
       && document.getElementById('game-screen').classList.contains('active')
-      && (state === 'aim' || state === 'place')) {
+      && (state === 'aim' || state === 'place' || state === 'pushout-choice' || state === 'threeball-choice')) {
     turnRemaining = Math.max(0, turnRemaining - dt);
   }
-  if (onlineMode && onlineRole === 'host' && (state === 'rolling' || state === 'aim' || state === 'place')) {
+  if (onlineMode && onlineRole === 'host' && (state === 'rolling' || state === 'aim' || state === 'place' || state === 'pushout-choice' || state === 'threeball-choice')) {
     const rollingSnapshotDue = state === 'rolling' && t - lastOnlineStateAt >= 1000 / 20;
     const timerSnapshotDue = state !== 'rolling' && Math.ceil(turnRemaining) !== lastOnlineTurnSecond;
     if (rollingSnapshotDue || timerSnapshotDue) {

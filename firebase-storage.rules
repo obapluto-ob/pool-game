@@ -1,0 +1,34 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validChatMedia() {
+      return request.resource.size <= 15 * 1024 * 1024
+        && (request.resource.contentType.matches('image/(jpeg|png|webp)')
+          || request.resource.contentType.matches('video/(mp4|webm|quicktime)'));
+    }
+
+    match /chat-media/dm/{uidA}/{uidB}/{fileName} {
+      allow read: if signedIn() && (request.auth.uid == uidA || request.auth.uid == uidB);
+      allow create: if signedIn()
+        && (request.auth.uid == uidA || request.auth.uid == uidB)
+        && validChatMedia()
+        && (!request.resource.contentType.matches('image/(jpeg|png|webp)')
+          || request.resource.size <= 5 * 1024 * 1024);
+      allow update, delete: if false;
+    }
+
+    match /chat-media/fchat/{roomId}/{uid}/{fileName} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && validChatMedia()
+        && (!request.resource.contentType.matches('image/(jpeg|png|webp)')
+          || request.resource.size <= 5 * 1024 * 1024);
+      allow update, delete: if false;
+    }
+  }
+}

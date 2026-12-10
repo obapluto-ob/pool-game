@@ -22,7 +22,18 @@
         ".write": false,
         "$messageId": {
           ".write": "auth != null && !data.exists() && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid))",
-          ".validate": "newData.hasChildren(['fromUid', 'from', 'ts']) && newData.child('fromUid').val() === auth.uid && newData.child('from').val() === root.child('profiles').child(auth.uid).child('username').val() && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length <= 500) || (newData.child('voice').isString() && newData.child('voice').val().length <= 700000))"
+          ".validate": "newData.hasChildren(['fromUid', 'from', 'ts']) && newData.child('fromUid').val() === auth.uid && newData.child('from').val() === root.child('profiles').child(auth.uid).child('username').val() && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500) || (newData.child('voice').isString() && newData.child('voice').val().length <= 700000) || (newData.child('mediaUrl').isString() && newData.child('mediaUrl').val().beginsWith('https://firebasestorage.googleapis.com/v0/b/') && newData.child('mediaUrl').val().length <= 2048 && newData.child('mediaPath').isString() && newData.child('mediaPath').val().beginsWith('chat-media/dm/') && newData.child('mediaPath').val().length <= 300 && (newData.child('mediaType').val() === 'image' || newData.child('mediaType').val() === 'video') && (!newData.child('mediaDuration').exists() || (newData.child('mediaDuration').isNumber() && newData.child('mediaDuration').val() <= 15))))"
+        }
+      }
+    },
+    "messageReceipts": {
+      "$roomId": {
+        ".read": "auth != null && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid))",
+        "$messageId": {
+          "$recipientUid": {
+            ".write": "auth != null && auth.uid === $recipientUid && ($roomId.beginsWith(auth.uid + '_') || $roomId.endsWith('_' + auth.uid)) && root.child('messages').child($roomId).child($messageId).child('fromUid').val() !== auth.uid && newData.val() === true",
+            ".validate": "newData.isBoolean() && newData.val() === true"
+          }
         }
       }
     },
@@ -42,7 +53,7 @@
         "messages": {
           "$messageId": {
             ".write": "auth != null && !data.exists() && newData.child('fromUid').val() === auth.uid && newData.child('from').val() === root.child('profiles').child(auth.uid).child('username').val()",
-            ".validate": "newData.hasChildren(['from', 'fromUid', 'ts']) && newData.child('fromUid').val() === auth.uid && newData.child('from').val() === root.child('profiles').child(auth.uid).child('username').val() && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length <= 300) || (newData.child('voice').isString() && newData.child('voice').val().beginsWith('data:audio/') && newData.child('voice').val().length <= 700000))"
+            ".validate": "newData.hasChildren(['from', 'fromUid', 'ts']) && newData.child('fromUid').val() === auth.uid && newData.child('from').val() === root.child('profiles').child(auth.uid).child('username').val() && newData.child('ts').isNumber() && ((newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 300) || (newData.child('voice').isString() && newData.child('voice').val().beginsWith('data:audio/') && newData.child('voice').val().length <= 700000) || (newData.child('mediaUrl').isString() && newData.child('mediaUrl').val().beginsWith('https://firebasestorage.googleapis.com/v0/b/') && newData.child('mediaUrl').val().length <= 2048 && newData.child('mediaPath').isString() && newData.child('mediaPath').val().beginsWith('chat-media/fchat/') && newData.child('mediaPath').val().length <= 300 && (newData.child('mediaType').val() === 'image' || newData.child('mediaType').val() === 'video') && (!newData.child('mediaDuration').exists() || (newData.child('mediaDuration').isNumber() && newData.child('mediaDuration').val() <= 15))))"
           }
         }
       }

@@ -3,20 +3,26 @@
   var phoneOpen = false;
   var batteryLevel = 100;
   var batteryCharging = false;
-  var weatherData = { temp: '--', desc: 'Loading weather', icon: '🌤', place: 'Nairobi, Kenya' };
+  var weatherData = { temp: '--', desc: 'Loading weather', icon: 'cloud', condition: 'cloudy', place: 'Nairobi, Kenya' };
   var radioPlaying = false;
   var radioAudio = null;
   var currentStation = null;
+  var phoneNotificationTimer = null;
+  var phoneAppIconElements = {};
+  var recentPhoneApps = [];
+  var longPressTimer = null;
+  var longPressTarget = null;
+  var suppressAppClick = null;
   var walletActivityTimer = null;
   var walletActivityLoading = false;
   var communityNotificationLoading = false;
   var communityNotificationPromise = null;
 
   var KENYA_STATIONS = [
-    { name: 'Kameme FM', url: 'https://kamemefm-atunwadigital.streamguys1.com/kamemefm', emoji: '🎵' },
-    { name: 'Radio47', url: 'https://streaming.shoutcast.com/radio-47?ver=690109', emoji: '🎶' },
-    { name: 'JESUS IS LORD Radio', url: 'https://s3.radio.co/s97f38db97/listen', emoji: '🎸' },
-    { name: 'NATION FM', url: 'https://stream.radiojar.com/3by7s8eg65quv', emoji: '📻' }
+    { name: 'Kameme FM', url: 'https://kamemefm-atunwadigital.streamguys1.com/kamemefm' },
+    { name: 'Radio47', url: 'https://streaming.shoutcast.com/radio-47?ver=690109' },
+    { name: 'JESUS IS LORD Radio', url: 'https://s3.radio.co/s97f38db97/listen' },
+    { name: 'NATION FM', url: 'https://stream.radiojar.com/3by7s8eg65quv' }
   ];
 
   var ABUSIVE_PATTERNS = [
@@ -26,6 +32,33 @@
 
   function isAbusive(text) {
     return ABUSIVE_PATTERNS.some(function(p) { return p.test(text); });
+  }
+
+  function renderPhoneIcon(name, size) {
+    return window.FeltoraIcons ? window.FeltoraIcons.icon(name, { size: size || 18 }) : '';
+  }
+
+  function initPhoneIconButtons() {
+    document.querySelectorAll('.phone-back-btn, #phone-chat-back').forEach(function(button) {
+      button.innerHTML = renderPhoneIcon('back', 16);
+      if (!button.hasAttribute('aria-label')) button.setAttribute('aria-label', 'Back');
+    });
+    document.querySelectorAll('.phone-voice-btn, #fchat-voice-btn').forEach(function(button) {
+      button.innerHTML = renderPhoneIcon('mic', 16);
+    });
+    document.querySelectorAll('[data-chat-emoji-toggle]').forEach(function(button) {
+      button.innerHTML = renderPhoneIcon('reaction', 17);
+    });
+    document.querySelectorAll('[data-chat-attach], #fchat-new-group').forEach(function(button) {
+      button.innerHTML = renderPhoneIcon('plus', 17);
+    });
+    ['phone-chat-send', 'fchat-send'].forEach(function(id) {
+      var button = document.getElementById(id);
+      if (button) button.innerHTML = renderPhoneIcon('send', 17);
+    });
+    document.querySelectorAll('[data-wallet-refresh], #activity-refresh').forEach(function(button) {
+      button.innerHTML = renderPhoneIcon('refresh', 15);
+    });
   }
 
   // ── Battery ──────────────────────────────────────────────────────
@@ -46,7 +79,7 @@
     var lon = typeof longitude === 'number' ? longitude : 36.8219;
     var location = place || 'Nairobi, Kenya';
     var status = document.getElementById('phone-weather-status');
-    weatherData = { temp: '--', desc: 'Loading weather', icon: '🌤', place: location };
+    weatherData = { temp: '--', desc: 'Loading weather', icon: 'cloud', condition: 'cloudy', place: location };
     if (status) status.textContent = 'Loading current conditions…';
     updateWeatherWidget();
     fetch('https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) + '&longitude=' + encodeURIComponent(lon) + '&current_weather=true&temperature_unit=celsius')
@@ -60,12 +93,20 @@
         }
         var temp = Math.round(d.current_weather.temperature);
         var code = d.current_weather.weathercode;
-        var icon = code <= 1 ? '☀️' : code <= 3 ? '⛅' : code <= 67 ? '🌧' : '🌩';
-        weatherData = { temp: temp + '°C', desc: 'Current conditions', icon: icon, place: location };
+        var condition = code === 0 || code === 1 ? 'clear'
+          : code === 2 || code === 3 || code === 45 || code === 48 ? 'cloudy'
+            : (code >= 71 && code <= 77) || (code >= 85 && code <= 86) ? 'snowy'
+              : code >= 95 ? 'stormy'
+                : ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) ? 'rainy' : 'cloudy';
+        var icon = condition === 'clear' ? 'sun' : condition === 'stormy' ? 'thunder'
+          : condition === 'rainy' ? 'rain' : condition === 'snowy' ? 'snow' : 'cloud';
+        var description = condition === 'clear' ? 'Clear skies' : condition === 'stormy' ? 'Thunderstorms'
+          : condition === 'rainy' ? 'Rain showers' : condition === 'snowy' ? 'Snow showers' : 'Cloudy skies';
+        weatherData = { temp: temp + '°C', desc: description, icon: icon, condition: condition, place: location };
         if (status) status.textContent = 'Live weather via Open-Meteo.';
         updateWeatherWidget();
       }).catch(function(error) {
-        weatherData = { temp: '--', desc: 'Weather unavailable', icon: '—', place: location };
+        weatherData = { temp: '--', desc: 'Weather unavailable', icon: 'cloud', condition: 'cloudy', place: location };
         if (status) status.textContent = 'Could not load weather. Check your connection and try again.';
         updateWeatherWidget();
         console.warn('Weather load failed:', error);
@@ -92,7 +133,12 @@
 
   function updateWeatherWidget() {
     var el = document.getElementById('phone-weather-widget');
-    if (el) el.innerHTML = weatherData.icon + ' <strong>' + weatherData.temp + '</strong> ' + weatherData.desc;
+    if (el) {
+      el.innerHTML = renderPhoneIcon(weatherData.icon, 54)
+        + '<strong>' + weatherData.temp + '</strong><small>' + weatherData.desc + '</small>';
+    }
+    var sky = document.getElementById('phone-weather-sky');
+    if (sky) sky.dataset.condition = weatherData.condition;
     var place = document.getElementById('phone-weather-location');
     if (place) place.textContent = weatherData.place;
   }
@@ -106,8 +152,15 @@
       timeEl.textContent = h + ':' + (m < 10 ? '0' + m : m);
     }
     if (battEl) {
-      var icon = batteryCharging ? '⚡' : batteryLevel > 20 ? '🔋' : '🪫';
-      battEl.textContent = icon + ' ' + batteryLevel + '%';
+      battEl.textContent = batteryLevel + '%';
+    }
+    var battery = document.getElementById('phone-battery-level');
+    if (battery) battery.setAttribute('width', String(Math.max(1, Math.round(15 * batteryLevel / 100))));
+    var batteryWrap = document.getElementById('phone-battery-wrap');
+    if (batteryWrap) {
+      batteryWrap.classList.toggle('is-charging', batteryCharging);
+      batteryWrap.classList.toggle('is-low', batteryLevel <= 20);
+      batteryWrap.setAttribute('aria-label', 'Battery ' + batteryLevel + '%' + (batteryCharging ? ', charging' : ''));
     }
     var psUser = document.getElementById('ps-username-val');
     if (psUser) {
@@ -150,7 +203,8 @@
     });
     ['radio-play-btn', 'music-play-btn'].forEach(function(id) {
       var button = document.getElementById(id);
-      if (button) button.textContent = radioPlaying ? '⏹ Stop' : '▶ Play station';
+      if (button) button.innerHTML = renderPhoneIcon(radioPlaying ? 'stop' : 'play', 14)
+        + (radioPlaying ? ' Stop' : (id === 'radio-play-btn' ? ' Play' : ' Play station'));
     });
     if (statusMessage) {
       ['radio-status', 'music-status'].forEach(function(id) {
@@ -161,6 +215,12 @@
     document.querySelectorAll('.radio-station-btn').forEach(function(btn) {
       btn.classList.toggle('active', !!(radioPlaying && currentStation && btn.dataset.name === currentStation.name));
     });
+    document.querySelectorAll('.phone-radio-art').forEach(function(art) {
+      art.classList.toggle('is-playing', radioPlaying);
+    });
+    document.querySelectorAll('.phone-waveform').forEach(function(wave) {
+      wave.classList.toggle('is-animating', radioPlaying);
+    });
   }
 
   function buildRadioList() {
@@ -168,8 +228,8 @@
       var list = document.getElementById(id);
       if (!list) return;
       list.innerHTML = KENYA_STATIONS.map(function(station) {
-        return '<button class="radio-station-btn" data-name="' + station.name + '" data-url="' + station.url + '">'
-          + station.emoji + ' ' + station.name + '</button>';
+        return '<button class="radio-station-btn" data-name="' + escapePhoneHtml(station.name) + '" data-url="' + escapePhoneHtml(station.url) + '">'
+          + renderPhoneIcon('radio', 16) + '<span>' + escapePhoneHtml(station.name) + '</span></button>';
       }).join('');
     });
     updateRadioUI();
@@ -197,6 +257,8 @@
   var ONLINE_KEY   = 'feltora-online';
   var MSG_CAP      = 100; // max DMs per conversation
   var ORION_USAGE_KEY = 'feltora-orion-daily-usage';
+  var pendingChatAttachment = null;
+  var activeChatComposer = '';
 
   // localStorage safe write — warns user if storage is full
   function lsSet(key, val) {
@@ -214,7 +276,7 @@
     var username = auth && auth.currentUser();
     var profile = username && auth.getAccount(username);
     if (profile && Array.isArray(profile.friends)) {
-      return profile.friends.filter(function(name) { return typeof name === 'string' && /^[a-z0-9_]{3,18}$/.test(name); });
+      return normalizeFriends(profile.friends);
     }
     if (!username) return [];
     var legacy;
@@ -222,16 +284,23 @@
     if (Array.isArray(legacy) && legacy.length) {
       saveFriends(legacy);
       try { localStorage.removeItem(FRIENDS_KEY); } catch(error) { console.error('Old contacts could not be migrated:', error); }
-      return legacy.filter(function(name) { return typeof name === 'string' && /^[a-z0-9_]{3,18}$/.test(name); });
+      return normalizeFriends(legacy);
     }
     try {
       var saved = JSON.parse(localStorage.getItem(FRIENDS_KEY + ':' + username) || '[]');
-      return Array.isArray(saved) ? saved.filter(function(name) { return typeof name === 'string' && /^[a-z0-9_]{3,18}$/.test(name); }) : [];
+      return normalizeFriends(saved);
     } catch(error) {
       console.error('Saved contacts could not be read:', error);
       return [];
     }
   }
+  function normalizeFriends(list) {
+    if (!Array.isArray(list)) return [];
+    return Array.from(new Set(list.filter(function(name) {
+      return typeof name === 'string' && /^[a-z0-9_]{3,18}$/.test(name);
+    })));
+  }
+
   function saveFriends(list) {
     var auth = window.FeltoraAuth;
     var username = auth && auth.currentUser();
@@ -259,7 +328,8 @@
       var duplicate = a[fid].some(function(existing) {
         return Number(existing.ts) === Number(msg.ts)
           && (existing.text || '') === (msg.text || '')
-          && (existing.voice || '') === (msg.voice || '');
+          && (existing.voice || '') === (msg.voice || '')
+          && (existing.mediaUrl || '') === (msg.mediaUrl || '');
       });
       if (!duplicate) a[fid].push(msg);
       // cap at MSG_CAP per conversation
@@ -280,9 +350,10 @@
   }
 
   function messageAlertKey(message) {
-    var content = typeof message.voice === 'string'
+    var content = typeof message.voice === 'string' && message.voice
       ? 'voice:' + message.voice.length + ':' + message.voice.slice(-20)
-      : 'text:' + (message.text || '');
+      : message.mediaUrl ? 'media:' + message.mediaUrl
+        : 'text:' + (message.text || '');
     return [Number(message.ts) || 0, message.from || '', content].join('\u001f');
   }
 
@@ -402,11 +473,25 @@
     if (!message || typeof message !== 'object') return null;
     var from = typeof message.from === 'string' ? message.from.trim() : '';
     var text = typeof message.text === 'string' ? message.text : '';
-    var voice = typeof message.voice === 'string' && /^data:audio\/[a-z0-9.+-]+;base64,/i.test(message.voice)
+    var voice = typeof message.voice === 'string'
+      && /^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9.+_-]+(?:=[a-z0-9.+_-]+)?)*;base64,/i.test(message.voice)
       ? message.voice : '';
+    var mediaUrl = typeof message.mediaUrl === 'string'
+      && /^https:\/\/firebasestorage\.googleapis\.com\//i.test(message.mediaUrl) ? message.mediaUrl : '';
+    var mediaType = mediaUrl && (message.mediaType === 'image' || message.mediaType === 'video')
+      ? message.mediaType : '';
     var timestamp = Number(message.ts);
-    if (!from || !Number.isFinite(timestamp) || timestamp <= 0 || (!text.trim() && !voice)) return null;
-    return { from: from.slice(0, 40), text: text.slice(0, 500), voice: voice, ts: timestamp };
+    if (!from || !Number.isFinite(timestamp) || timestamp <= 0 || (!text.trim() && !voice && !mediaType)) return null;
+    return {
+      from: from.slice(0, 40),
+      text: text.slice(0, 500),
+      voice: voice,
+      mediaUrl: mediaType ? mediaUrl : '',
+      mediaType: mediaType,
+      mediaName: typeof message.mediaName === 'string' ? message.mediaName.slice(0, 120) : '',
+      mediaDuration: Number.isFinite(Number(message.mediaDuration)) ? Number(message.mediaDuration) : 0,
+      ts: timestamp
+    };
   }
 
   function normalizeFChatMessages(messages) {
@@ -416,6 +501,153 @@
   function escapePhoneHtml(value) {
     return String(value).replace(/[&<>"']/g, function(character) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+    });
+  }
+
+  function messageContent(message, textClass) {
+    var content = '';
+    if (message.voice) {
+      content = '<audio class="voice-note-player" src="' + escapePhoneHtml(message.voice)
+        + '" controls preload="none"></audio>';
+    } else if (message.mediaUrl && /^https:\/\/firebasestorage\.googleapis\.com\//i.test(message.mediaUrl)) {
+      if (message.mediaType === 'image') {
+        content = '<a class="chat-media-link" href="' + escapePhoneHtml(message.mediaUrl)
+          + '" target="_blank" rel="noopener"><img class="chat-media-image" src="'
+          + escapePhoneHtml(message.mediaUrl) + '" alt="Shared image" loading="lazy"></a>';
+      } else if (message.mediaType === 'video') {
+        content = '<video class="chat-media-video" src="' + escapePhoneHtml(message.mediaUrl)
+          + '" controls playsinline preload="metadata"></video>';
+      }
+    }
+    if (message.text) {
+      content += '<span' + (textClass ? ' class="' + textClass + '"' : '') + '>'
+        + escapePhoneHtml(message.text) + '</span>';
+    }
+    return content;
+  }
+
+  function clearPendingChatAttachment() {
+    if (pendingChatAttachment && pendingChatAttachment.previewUrl) {
+      URL.revokeObjectURL(pendingChatAttachment.previewUrl);
+    }
+    pendingChatAttachment = null;
+    ['phone-chat-attachment-info', 'fchat-attachment-info'].forEach(function(id) {
+      var info = document.getElementById(id);
+      if (info) {
+        info.hidden = true;
+        info.replaceChildren();
+      }
+    });
+    ['phone-chat-file', 'fchat-file'].forEach(function(id) {
+      var input = document.getElementById(id);
+      if (input) input.value = '';
+    });
+  }
+
+  function setActiveChatComposer(target) {
+    if (activeChatComposer !== target) {
+      clearPendingChatAttachment();
+      activeChatComposer = target;
+    }
+  }
+
+  function showPendingChatAttachment(target) {
+    var info = document.getElementById(target.indexOf('dm:') === 0
+      ? 'phone-chat-attachment-info' : 'fchat-attachment-info');
+    if (!info || !pendingChatAttachment || pendingChatAttachment.target !== target) return;
+    info.replaceChildren();
+    var preview;
+    if (pendingChatAttachment.type === 'image') {
+      preview = document.createElement('img');
+      preview.src = pendingChatAttachment.previewUrl;
+      preview.alt = 'Image ready to send';
+    } else {
+      preview = document.createElement('video');
+      preview.src = pendingChatAttachment.previewUrl;
+      preview.muted = true;
+      preview.playsInline = true;
+    }
+    preview.className = 'chat-attachment-thumb';
+    var label = document.createElement('span');
+    label.textContent = pendingChatAttachment.file.name
+      + (pendingChatAttachment.duration ? ' · ' + pendingChatAttachment.duration + ' sec' : '')
+      + (pendingChatAttachment.uploading ? ' · Uploading…' : '');
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'chat-attachment-remove';
+    remove.dataset.chatRemoveAttachment = 'true';
+    remove.setAttribute('aria-label', 'Remove attachment');
+    remove.textContent = '×';
+    info.append(preview, label, remove);
+    info.hidden = false;
+  }
+
+  function inspectChatAttachment(file) {
+    var image = file && /^image\/(jpeg|png|webp)$/.test(file.type);
+    var video = file && /^video\/(mp4|webm|quicktime)$/.test(file.type);
+    if (!image && !video) return Promise.reject(new Error('Choose a JPG, PNG, WebP, MP4, WebM, or MOV file.'));
+    if (file.size > (image ? 5 : 15) * 1024 * 1024) {
+      return Promise.reject(new Error(image ? 'Images must be 5 MB or smaller.' : 'Videos must be 15 MB or smaller.'));
+    }
+    var previewUrl = URL.createObjectURL(file);
+    if (!video) {
+      return Promise.resolve({ file: file, type: 'image', duration: 0, previewUrl: previewUrl });
+    }
+    return new Promise(function(resolve, reject) {
+      var player = document.createElement('video');
+      var metadataTimer = window.setTimeout(function() {
+        player.onloadedmetadata = null;
+        player.onerror = null;
+        player.removeAttribute('src');
+        player.load();
+        URL.revokeObjectURL(previewUrl);
+        reject(new Error('Video details could not be read. Try another clip.'));
+      }, 10000);
+      player.preload = 'metadata';
+      player.onloadedmetadata = function() {
+        window.clearTimeout(metadataTimer);
+        var duration = player.duration;
+        player.onloadedmetadata = null;
+        player.onerror = null;
+        player.removeAttribute('src');
+        player.load();
+        if (!Number.isFinite(duration) || duration > 15) {
+          URL.revokeObjectURL(previewUrl);
+          reject(new Error('Videos must be 15 seconds or shorter.'));
+          return;
+        }
+        resolve({ file: file, type: 'video', duration: Math.ceil(duration), previewUrl: previewUrl });
+      };
+      player.onerror = function() {
+        window.clearTimeout(metadataTimer);
+        URL.revokeObjectURL(previewUrl);
+        reject(new Error('This video could not be opened. Try another MP4, WebM, or MOV file.'));
+      };
+      player.src = previewUrl;
+    });
+  }
+
+  function prepareChatAttachment(message, type, id) {
+    var pending = pendingChatAttachment;
+    if (!pending || pending.target !== type + ':' + id) return Promise.resolve(message);
+    if (pending.uploaded) {
+      return Promise.resolve(Object.assign(message, {
+        mediaUrl: pending.uploaded.url,
+        mediaPath: pending.uploaded.mediaPath,
+        mediaType: pending.uploaded.type,
+        mediaName: pending.uploaded.name,
+        mediaDuration: pending.duration
+      }));
+    }
+    return window.FeltoraFirebase.uploadChatMedia(pending.file, { type: type, id: id }).then(function(uploaded) {
+      pending.uploaded = uploaded;
+      return Object.assign(message, {
+        mediaUrl: uploaded.url,
+        mediaPath: uploaded.mediaPath,
+        mediaType: uploaded.type,
+        mediaName: uploaded.name,
+        mediaDuration: pending.duration
+      });
     });
   }
 
@@ -437,7 +669,8 @@
       var duplicate = a[roomId].some(function(existing) {
         return Number(existing.ts) === Number(msg.ts)
           && (existing.text || '') === (msg.text || '')
-          && (existing.voice || '') === (msg.voice || '');
+          && (existing.voice || '') === (msg.voice || '')
+          && (existing.mediaUrl || '') === (msg.mediaUrl || '');
       });
       if (!duplicate) a[roomId].push(msg);
       if (a[roomId].length > 200) a[roomId] = a[roomId].slice(-200);
@@ -451,9 +684,9 @@
     var rooms = getFChatRooms();
     if (!rooms.length) {
       rooms = [
-        { id: 'general', name: '\uD83C\uDFB1 General', desc: 'Everyone welcome' },
-        { id: 'wins',    name: '\uD83C\uDFC6 Wins',    desc: 'Share your victories' },
-        { id: 'trash',   name: '\uD83D\uDD25 Trash Talk', desc: 'Keep it fun' }
+        { id: 'general', name: 'General', desc: 'Everyone welcome' },
+        { id: 'wins',    name: 'Wins',    desc: 'Share your victories' },
+        { id: 'trash',   name: 'Trash Talk', desc: 'Keep it fun' }
       ];
       saveFChatRooms(rooms);
     }
@@ -464,7 +697,9 @@
       var unreadCount = u['fchat-' + r.id] || 0;
       var badge = unreadCount > 0 ? '<span class="fchat-unread-badge">' + (unreadCount > 9 ? '9+' : unreadCount) + '</span>' : '';
       var roomName = typeof r.name === 'string' ? r.name : 'Chat';
-      var preview = last ? last.from + ': ' + (last.voice ? '\uD83C\uDFA4 Voice note' : last.text.slice(0, 30))
+      var preview = last ? last.from + ': ' + (last.voice ? 'Voice note'
+        : last.mediaType === 'image' ? 'Photo'
+          : last.mediaType === 'video' ? 'Video' : (last.text || '').slice(0, 30))
         : (typeof r.desc === 'string' ? r.desc : 'No messages yet');
       return '<div class="fchat-room-row" data-room-id="' + escapePhoneHtml(r.id) + '" data-room-name="' + escapePhoneHtml(roomName) + '">'
         + '<div class="fchat-room-icon">' + escapePhoneHtml(roomName.slice(0,2)) + '</div>'
@@ -482,20 +717,26 @@
     msgs = normalizeFChatMessages(msgs);
     var me = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'Guest';
     var u = getUnread(); delete u['fchat-' + roomId]; lsSet(UNREAD_KEY, u);
-    el.innerHTML = msgs.length ? msgs.map(function(m) {
+    el.innerHTML = msgs.length ? msgs.map(function(m, index) {
       var mine = m.from === me;
       var sender = escapePhoneHtml(m.from);
-      var reportBtn = !mine ? '<button class="fchat-report-btn" data-from="' + sender + '" data-text="' + encodeURIComponent(m.text || '') + '" title="Report">\u2691</button>' : '';
-      var reactBtn = '<button class="msg-react-btn" data-ts="' + m.ts + '" data-conv="fchat-' + roomId + '" title="React">\uD83D\uDE42</button>';
-      var content = m.voice
-        ? '<audio class="voice-note-player" src="' + escapePhoneHtml(m.voice) + '" controls preload="none"></audio>'
-        : '<span class="fchat-msg-text">' + escapePhoneHtml(m.text) + '</span>';
-      return '<div class="fchat-msg ' + (mine ? 'mine' : 'theirs') + '" data-ts="' + m.ts + '">'
-        + (!mine ? '<span class="fchat-msg-from">' + sender + '</span>' : '')
+      var previous = msgs[index - 1];
+      var next = msgs[index + 1];
+      var firstInCluster = !previous || previous.from !== m.from || Number(m.ts) - Number(previous.ts) > 300000;
+      var lastInCluster = !next || next.from !== m.from || Number(next.ts) - Number(m.ts) > 300000;
+      var reportBtn = !mine ? '<button class="fchat-report-btn" data-from="' + sender + '" data-text="' + encodeURIComponent(m.text || '') + '" title="Report" aria-label="Report message">' + renderPhoneIcon('report', 13) + '</button>' : '';
+      var reactBtn = '<button class="msg-react-btn" data-ts="' + m.ts + '" data-conv="fchat-' + roomId + '" title="React" aria-label="React to message">' + renderPhoneIcon('reaction', 14) + '</button>';
+      var content = messageContent(m, 'fchat-msg-text');
+      return '<div class="fchat-msg ' + (mine ? 'mine' : 'theirs') + ' ' + (lastInCluster ? 'cluster-end' : 'cluster-middle') + '" data-ts="' + m.ts + '">'
+        + (!mine ? '<div class="fchat-msg-author-row">' + (firstInCluster ? '<span class="fchat-msg-avatar">' + escapePhoneHtml(m.from.slice(0, 1).toUpperCase()) + '</span><span class="fchat-msg-from">' + sender + '</span>' : '') + '</div>' : '')
         + content
-        + '<time>' + new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) + '</time>'
+        + (lastInCluster ? '<time>' + new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) + '</time>' : '')
         + reactBtn + reportBtn + '</div>';
-    }).join('') : '<p style="text-align:center;color:rgba(255,255,255,0.3);font-size:0.65rem;padding:20px;">No messages yet. Say hi! \uD83D\uDC4B</p>';
+    }).join('') : '<div class="chat-first-suggestions"><p>Start the conversation</p>'
+      + ['Hey! Want to play a game? 🎱', 'Good luck at the table! 👋', 'What is your favourite cue?'].map(function(text) {
+        return '<button type="button" data-chat-suggestion="' + escapePhoneHtml(text) + '" data-chat-kind="fchat">'
+          + escapePhoneHtml(text) + '</button>';
+      }).join('') + '</div>';
     el.scrollTop = el.scrollHeight;
   }
 
@@ -508,6 +749,7 @@
     roomView.style.display = 'flex';
     roomView.dataset.room = roomId;
     if (nameEl) nameEl.textContent = roomName;
+    setActiveChatComposer('fchat:' + roomId);
     renderFChatMessages(roomId);
   }
 
@@ -647,26 +889,47 @@
   function renderContacts() {
     var list = document.getElementById('phone-contacts-list');
     if (!list) return;
-    var friends = getFriends();
+    var friends = getFriends().filter(function(name) {
+      return typeof name === 'string' && /^[a-z0-9_]{3,18}$/i.test(name);
+    }).sort(function(a, b) { return a.localeCompare(b); });
+    var index = document.getElementById('phone-contacts-index');
     if (!friends.length) {
       list.innerHTML = '<p style="text-align:center;color:rgba(255,255,255,0.3);font-size:0.68rem;padding:20px 12px;">No contacts yet.<br>Follow players from the community feed.</p>';
+      if (index) index.replaceChildren();
       return;
     }
     var u = getUnread();
-    list.innerHTML = friends.map(function(f) {
-      var online = isOnline(f);
-      var unread = u[f] || 0;
-      var statusDot = '<span class="contact-status-dot ' + (online ? 'online' : 'offline') + '"></span>';
-      var unreadBadge = unread > 0 ? '<span class="contact-unread-dot">' + (unread > 9 ? '9+' : unread) + '</span>' : '';
-      return '<div class="phone-contact-row" data-friend="' + f + '">'
-        + '<div class="phone-contact-avatar" style="position:relative;">' + f.slice(0,1).toUpperCase() + statusDot + '</div>'
-        + '<div class="phone-contact-info"><strong>' + f + '</strong><small>' + (online ? 'Online now' : 'FELTORA player') + '</small></div>'
-        + '<div class="phone-contact-actions">'
-        + '<button class="phone-action-btn phone-call-btn" data-friend="' + f + '" title="Call">&#x260E;</button>'
-        + '<button class="phone-action-btn phone-voice-btn" data-friend="' + f + '" title="Voice note">&#x1F3A4;</button>'
-        + '<button class="phone-action-btn phone-msg-btn" data-friend="' + f + '" title="Message">&#x1F4AC;</button>'
-        + '</div>' + unreadBadge + '</div>';
+    var groups = {};
+    friends.forEach(function(friend) {
+      var letter = friend.charAt(0).toUpperCase();
+      if (!/^[A-Z]$/.test(letter)) letter = '#';
+      if (!groups[letter]) groups[letter] = [];
+      groups[letter].push(friend);
+    });
+    var letters = Object.keys(groups).sort();
+    list.innerHTML = letters.map(function(letter) {
+      var rows = groups[letter].map(function(friend) {
+        var online = isOnline(friend);
+        var unread = u[friend] || 0;
+        var safeFriend = escapePhoneHtml(friend);
+        var statusDot = '<span class="contact-status-dot ' + (online ? 'online' : 'offline') + '"></span>';
+        var unreadBadge = unread > 0 ? '<span class="contact-unread-dot">' + (unread > 9 ? '9+' : unread) + '</span>' : '';
+        return '<div class="phone-contact-row" data-friend="' + safeFriend + '">'
+          + '<div class="phone-contact-avatar" style="position:relative;">' + escapePhoneHtml(friend.slice(0, 1).toUpperCase()) + statusDot + '</div>'
+          + '<div class="phone-contact-info"><strong>' + safeFriend + '</strong><small>' + (online ? 'Online now' : 'FELTORA player') + '</small></div>'
+          + '<div class="phone-contact-actions">'
+          + '<button class="phone-action-btn phone-call-btn" data-friend="' + safeFriend + '" title="Call" aria-label="Call ' + safeFriend + '">' + renderPhoneIcon('phone', 15) + '</button>'
+          + '<button class="phone-action-btn phone-voice-btn" data-friend="' + safeFriend + '" title="Voice note" aria-label="Send a voice note to ' + safeFriend + '">' + renderPhoneIcon('mic', 15) + '</button>'
+          + '<button class="phone-action-btn phone-msg-btn" data-friend="' + safeFriend + '" title="Message" aria-label="Message ' + safeFriend + '">' + renderPhoneIcon('message', 15) + '</button>'
+          + '</div>' + unreadBadge + '</div>';
+      }).join('');
+      return '<section class="phone-contact-section" id="phone-contact-section-' + letter + '"><h3>' + letter + '</h3>' + rows + '</section>';
     }).join('');
+    if (index) {
+      index.innerHTML = letters.map(function(letter) {
+        return '<button type="button" data-contact-letter="' + letter + '" aria-label="Jump to ' + letter + ' contacts">' + letter + '</button>';
+      }).join('');
+    }
   }
 
   function setContactStatus(message, isError) {
@@ -766,13 +1029,22 @@
         title.textContent = '@' + thread.friend;
         var preview = document.createElement('span');
         preview.textContent = thread.message
-          ? (thread.message.voice ? 'Voice message' : thread.message.text || 'Message')
+          ? (thread.message.voice ? 'Voice message'
+            : thread.message.mediaType === 'image' ? 'Photo'
+              : thread.message.mediaType === 'video' ? 'Video' : thread.message.text || 'Message')
           : thread.indexEntry ? 'Open conversation' : 'Start a conversation';
         var time = document.createElement('small');
         var timestamp = thread.message && thread.message.ts || thread.indexEntry && thread.indexEntry.updatedAt;
-        time.textContent = timestamp ? new Date(timestamp).toLocaleString() : 'FELTORA contact';
-        button.appendChild(title);
-        button.appendChild(preview);
+        time.textContent = timestamp ? new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        var avatar = document.createElement('span');
+        avatar.className = 'phone-thread-avatar';
+        avatar.textContent = thread.friend.slice(0, 1).toUpperCase();
+        var copy = document.createElement('span');
+        copy.className = 'phone-thread-copy';
+        copy.appendChild(title);
+        copy.appendChild(preview);
+        button.appendChild(avatar);
+        button.appendChild(copy);
         button.appendChild(time);
         list.appendChild(button);
       });
@@ -798,23 +1070,43 @@
 
   // active DM listener — close when leaving chat
   var activeDMListener = null;
+  var activeDMReceiptListener = null;
+  var activeDMReceiptState = {};
   var messageInboxRequestId = 0;
+
+  function isLastMessageInCluster(messages, index) {
+    var current = messages[index];
+    var next = messages[index + 1];
+    return !next || next.from !== current.from || Number(next.ts) - Number(current.ts) > 300000;
+  }
 
   function renderChatMsgs(msgs, friendId) {
     var chatMessages = document.getElementById('phone-chat-messages');
     if (!chatMessages) return;
     var me = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'You';
-    chatMessages.innerHTML = msgs.length ? msgs.map(function(m) {
+    chatMessages.innerHTML = msgs.length ? msgs.map(function(m, index) {
       var mine = m.from === me;
-      var reactBtn = '<button class="msg-react-btn" data-ts="' + m.ts + '" data-conv="dm-' + friendId + '" title="React">&#x1F642;</button>';
-      var content = m.voice
-        ? '<audio class="voice-note-player" src="' + escapePhoneHtml(m.voice) + '" controls preload="none"></audio>'
-        : '<span>' + escapePhoneHtml(m.text || '') + '</span>';
-      return '<div class="phone-msg ' + (mine ? 'mine' : 'theirs') + '" data-ts="' + m.ts + '">'
+      var lastInCluster = isLastMessageInCluster(msgs, index);
+      var reactBtn = '<button class="msg-react-btn" data-ts="' + m.ts + '" data-conv="dm-' + friendId + '" title="React" aria-label="React to message">' + renderPhoneIcon('reaction', 14) + '</button>';
+      var content = messageContent(m, 'phone-msg-bubble');
+      var receipt = '';
+      if (mine && m.messageId) {
+        var recipientReceipts = activeDMReceiptState[m.messageId] || {};
+        var read = Object.keys(recipientReceipts).some(function(uid) {
+          return uid !== (window.FeltoraAuth && window.FeltoraAuth.uid()) && recipientReceipts[uid] === true;
+        });
+        receipt = '<span class="phone-msg-receipt' + (read ? ' is-read' : '') + '" aria-label="' + (read ? 'Read' : 'Sent') + '">' + renderPhoneIcon('check2', 13) + '</span>';
+      }
+      return '<div class="phone-msg ' + (mine ? 'mine' : 'theirs') + ' ' + (lastInCluster ? 'cluster-end' : 'cluster-middle') + '" data-ts="' + m.ts + '">'
         + content
-        + '<time>' + new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) + '</time>'
+        + (lastInCluster ? '<time>' + new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) + '</time>' : '')
+        + receipt
         + reactBtn + '</div>';
-    }).join('') : '<p style="text-align:center;color:rgba(255,255,255,0.3);font-size:0.65rem;padding:16px;">Say hi! \uD83D\uDC4B</p>';
+    }).join('') : '<div class="chat-first-suggestions"><p>Start the conversation</p>'
+      + ['Hey! Want to play a game? 🎱', 'Good luck at the table! 👋', 'What is your favourite cue?'].map(function(text) {
+        return '<button type="button" data-chat-suggestion="' + escapePhoneHtml(text) + '" data-chat-kind="dm">'
+          + escapePhoneHtml(text) + '</button>';
+      }).join('') + '</div>';
     chatMessages.scrollTop = chatMessages.scrollHeight;
   }
 
@@ -838,15 +1130,19 @@
     if (chatName) chatName.textContent = friendId;
     clearUnread(friendId);
     chatView.dataset.friend = friendId;
+    setActiveChatComposer('dm:' + friendId);
     var contacts = document.getElementById('phone-contacts-list');
     if (contacts) contacts.style.display = 'none';
     chatView.style.display = 'flex';
 
     // close previous listener
     if (activeDMListener) { try { activeDMListener.close(); } catch(e) {} activeDMListener = null; }
+    if (activeDMReceiptListener) { try { activeDMReceiptListener.close(); } catch(e) {} activeDMReceiptListener = null; }
+    activeDMReceiptState = {};
 
     if (window.FeltoraFirebase) {
       var alertState = { initialized: false, seen: new Set() };
+      var receiptErrorShown = false;
       // show localStorage msgs instantly while Firebase loads
       var cached = getMessages(friendId);
       if (cached.length) renderChatMsgs(cached, friendId);
@@ -854,6 +1150,13 @@
       activeDMListener = window.FeltoraFirebase.listenDMs(friendId, function(msgs) {
         setChatConnectionStatus('', false);
         announceIncomingMessages(msgs, alertState);
+        window.FeltoraFirebase.markDMRead(friendId, msgs).catch(function(error) {
+          console.error('Private message read receipts could not be updated:', error);
+          if (!receiptErrorShown) {
+            receiptErrorShown = true;
+            showToast('Read receipts are unavailable until the latest Firebase chat rules are published.');
+          }
+        });
         renderChatMsgs(msgs, friendId);
         // also cache locally
         try {
@@ -867,6 +1170,16 @@
         setChatConnectionStatus(error && error.message || 'Private messages could not connect. Check your sign-in and connection.', false);
       }, function() {
         setChatConnectionStatus('', false);
+      });
+      activeDMReceiptListener = window.FeltoraFirebase.listenDMReceipts(friendId, function(receipts) {
+        activeDMReceiptState = receipts || {};
+        renderChatMsgs(getMessages(friendId), friendId);
+      }, function(error) {
+        console.error('Private message read receipts could not load:', error);
+        if (!receiptErrorShown) {
+          receiptErrorShown = true;
+          showToast('Read receipts are unavailable until the latest Firebase chat rules are published.');
+        }
       });
     } else {
       renderChatMsgs(getMessages(friendId), friendId);
@@ -965,6 +1278,40 @@
   }
 
   function showToast(msg) {
+    var modal = document.getElementById('game-phone-modal');
+    var banner = document.getElementById('phone-notification-banner');
+    var communityPhoneView = document.getElementById('community-phone-view');
+    var phoneVisible = phoneOpen && ((modal && !modal.hidden) || (communityPhoneView && !communityPhoneView.hidden));
+    if (phoneVisible && banner) {
+      var activeView = document.querySelector('.phone-view.active');
+      var appId = activeView ? activeView.id.replace(/^phone-/, '') : 'feltora';
+      var appLabels = {
+        activity: 'Activity', browser: 'Browser', camera: 'Camera', contacts: 'Contacts',
+        feltora: 'FELTORA', feltorachat: 'FeltoraChat', gallery: 'Gallery', messages: 'Messages',
+        mpesa: 'Wallet', music: 'Music', notes: 'Notes', orion: 'Orion AI', radio: 'Radio',
+        settings: 'Settings', store: 'Store', weather: 'Weather'
+      };
+      var appIcons = {
+        activity: 'bell', browser: 'browser', camera: 'camera', contacts: 'contacts',
+        feltora: 'pool', feltorachat: 'chat', gallery: 'gallery', messages: 'message',
+        mpesa: 'wallet', music: 'music', notes: 'notes', orion: 'ai', radio: 'radio',
+        settings: 'settings', store: 'store', weather: 'weather'
+      };
+      var title = document.getElementById('phone-notification-title');
+      var message = document.getElementById('phone-notification-message');
+      var icon = document.getElementById('phone-notification-icon');
+      if (title) title.textContent = appLabels[appId] || 'FELTORA';
+      if (message) message.textContent = String(msg || '');
+      if (icon) icon.innerHTML = renderPhoneIcon(appIcons[appId] || 'bell', 20);
+      banner.classList.add('is-visible');
+      banner.setAttribute('aria-hidden', 'false');
+      window.clearTimeout(phoneNotificationTimer);
+      phoneNotificationTimer = window.setTimeout(function() {
+        banner.classList.remove('is-visible');
+        banner.setAttribute('aria-hidden', 'true');
+      }, 3500);
+      return;
+    }
     var t = document.createElement('div');
     t.style.cssText = 'position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:10500;background:#1a2e24;border:1px solid rgba(0,240,168,0.3);border-radius:12px;padding:10px 16px;font:600 0.78rem/1.4 system-ui,sans-serif;color:#e6f2eb;max-width:300px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.5);';
     t.textContent = msg;
@@ -1186,12 +1533,46 @@
   function phoneShowView(id, options) {
     options = options || {};
     var activeView = document.querySelector('.phone-view.active');
+    var sourceBounds = null;
+    if (options.source && !options.closing) {
+      var sourceArt = options.source.querySelector('.pai-art') || options.source;
+      var sourceRect = sourceArt.getBoundingClientRect();
+      sourceBounds = { x: sourceRect.left + sourceRect.width / 2, y: sourceRect.top + sourceRect.height / 2, width: sourceRect.width, height: sourceRect.height };
+      phoneAppIconElements[id] = options.source;
+    }
     if (activeView && activeView.id === 'phone-camera' && id !== 'camera') stopPhoneCamera();
     var activeId = activeView ? activeView.id.replace(/^phone-/, '') : '';
     if (!options.replace && activeId && activeId !== id) phoneViewHistory.push(activeId);
     document.querySelectorAll('.phone-view').forEach(function(v) {
       v.classList.toggle('active', v.id === 'phone-' + id);
     });
+    var nextView = document.getElementById('phone-' + id);
+    if (options.closing && options.source) {
+      var targetArt = options.source.querySelector('.pai-art') || options.source;
+      var targetRect = targetArt.getBoundingClientRect();
+      sourceBounds = { x: targetRect.left + targetRect.width / 2, y: targetRect.top + targetRect.height / 2, width: targetRect.width, height: targetRect.height };
+    }
+    if (id !== 'home') {
+      recentPhoneApps = [id].concat(recentPhoneApps.filter(function(app) { return app !== id; })).slice(0, 8);
+    }
+    if (nextView && activeView !== nextView) {
+      nextView.classList.remove('phone-view-enter');
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (sourceBounds && nextView.animate && !reduceMotion) {
+        var viewRect = nextView.getBoundingClientRect();
+        var originX = sourceBounds.x - viewRect.left;
+        var originY = sourceBounds.y - viewRect.top;
+        var scaleX = Math.max(.04, Math.min(1, sourceBounds.width / Math.max(1, viewRect.width)));
+        var scaleY = Math.max(.04, Math.min(1, sourceBounds.height / Math.max(1, viewRect.height)));
+        nextView.animate([
+          { transform: 'scale(' + scaleX + ',' + scaleY + ')', opacity: .35, transformOrigin: originX + 'px ' + originY + 'px' },
+          { transform: 'scale(1,1)', opacity: 1, transformOrigin: originX + 'px ' + originY + 'px' }
+        ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      } else {
+        void nextView.offsetWidth;
+        nextView.classList.add('phone-view-enter');
+      }
+    }
     if (id === 'gallery') renderPhoneGallery();
     if (id === 'messages') renderMessageInbox();
     if (id === 'notes') loadPhoneNotes();
@@ -1229,13 +1610,48 @@
   }
 
   function phoneNavigateBack(fallbackId) {
+    var activeView = document.querySelector('.phone-view.active');
+    var activeId = activeView ? activeView.id.replace(/^phone-/, '') : '';
     var previous = phoneViewHistory.pop();
     if (previous && document.getElementById('phone-' + previous)) {
-      phoneShowView(previous, { replace: true });
+      phoneShowView(previous, {
+        replace: true,
+        source: previous === 'home' ? phoneAppIconElements[activeId] : null,
+        closing: previous === 'home'
+      });
       return true;
     }
-    phoneShowView(fallbackId || 'home', { replace: true });
+    var destination = fallbackId || 'home';
+    phoneShowView(destination, {
+      replace: true,
+      source: destination === 'home' ? phoneAppIconElements[activeId] : null,
+      closing: destination === 'home'
+    });
     return false;
+  }
+
+  function phoneGoHome() {
+    var activeView = document.querySelector('.phone-view.active');
+    var activeId = activeView ? activeView.id.replace(/^phone-/, '') : '';
+    phoneViewHistory = [];
+    phoneShowView('home', {
+      replace: true,
+      source: activeId !== 'home' ? phoneAppIconElements[activeId] : null,
+      closing: activeId !== 'home'
+    });
+  }
+
+  function phoneSwitchRecentApp(direction) {
+    var activeView = document.querySelector('.phone-view.active');
+    var activeId = activeView ? activeView.id.replace(/^phone-/, '') : '';
+    var apps = recentPhoneApps.filter(function(app) {
+      return app !== 'home' && document.getElementById('phone-' + app);
+    });
+    if (apps.length < 2) return;
+    var currentIndex = apps.indexOf(activeId);
+    if (currentIndex < 0) return;
+    var nextIndex = (currentIndex + direction + apps.length) % apps.length;
+    phoneShowView(apps[nextIndex], { replace: true });
   }
 
   var walletBusy = false;
@@ -1815,7 +2231,7 @@
   function initWalletApp() {
     var topUp = document.getElementById('wallet-topup');
     var send = document.getElementById('wallet-send');
-    var refresh = document.getElementById('wallet-refresh');
+    var refreshButtons = document.querySelectorAll('[data-wallet-refresh]');
     var signIn = document.getElementById('wallet-signin');
     var openTopUp = document.getElementById('wallet-open-topup');
     var openSend = document.getElementById('wallet-open-send');
@@ -1837,13 +2253,15 @@
         console.error('Community notifications could not be refreshed:', error);
       });
     });
-    if (refresh) refresh.addEventListener('click', function() {
-      if (new URLSearchParams(window.location.search).get('wallet') === 'return') {
-        verifyWalletReturn();
-        return;
-      }
-      refreshPhoneWallet().catch(function(error) {
-        console.error('Wallet could not be refreshed:', error);
+    refreshButtons.forEach(function(refreshButton) {
+      refreshButton.addEventListener('click', function() {
+        if (new URLSearchParams(window.location.search).get('wallet') === 'return') {
+          verifyWalletReturn();
+          return;
+        }
+        refreshPhoneWallet().catch(function(error) {
+          console.error('Wallet could not be refreshed:', error);
+        });
       });
     });
     if (signIn) signIn.addEventListener('click', function() {
@@ -1888,7 +2306,14 @@
     var frame = document.getElementById('phone-frame');
     if (!modal || !inner || !frame) return;
     if (!inner.contains(frame)) inner.appendChild(frame);
+    var waking = modal.hidden;
     modal.hidden = false;
+    phoneOpen = true;
+    if (waking) {
+      frame.classList.remove('is-waking');
+      void frame.offsetWidth;
+      frame.classList.add('is-waking');
+    }
     phoneViewHistory = [];
     var navButton = document.getElementById('lbn-phone');
     if (navButton) {
@@ -1925,6 +2350,14 @@
     var modal = document.getElementById('game-phone-modal');
     var frame = document.getElementById('phone-frame');
     if (modal) modal.hidden = true;
+    phoneOpen = false;
+    if (frame) frame.classList.remove('is-waking');
+    var banner = document.getElementById('phone-notification-banner');
+    if (banner) {
+      banner.classList.remove('is-visible');
+      banner.setAttribute('aria-hidden', 'true');
+    }
+    window.clearTimeout(phoneNotificationTimer);
     phoneViewHistory = [];
     stopPhoneCamera();
     var navButton = document.getElementById('lbn-phone');
@@ -1949,6 +2382,96 @@
     if (backdrop) backdrop.addEventListener('click', closeGamePhone);
   }
 
+  function initPhoneGestures() {
+    var app = document.getElementById('phone-app');
+    var homeBar = document.querySelector('.phone-home-bar');
+    var contactIndex = document.getElementById('phone-contacts-index');
+    if (contactIndex) {
+      var scrubbingContacts = false;
+      function jumpToContactLetter(button, behavior) {
+        if (!button) return;
+        var section = document.getElementById('phone-contact-section-' + button.dataset.contactLetter);
+        if (section) section.scrollIntoView({ behavior: behavior, block: 'start' });
+      }
+      contactIndex.addEventListener('pointerdown', function(event) {
+        var button = event.target.closest('[data-contact-letter]');
+        if (!button) return;
+        scrubbingContacts = true;
+        if (contactIndex.setPointerCapture) contactIndex.setPointerCapture(event.pointerId);
+        jumpToContactLetter(button, 'auto');
+        event.preventDefault();
+      });
+      contactIndex.addEventListener('pointermove', function(event) {
+        if (!scrubbingContacts) return;
+        var button = document.elementFromPoint(event.clientX, event.clientY);
+        if (button && !contactIndex.contains(button)) return;
+        jumpToContactLetter(button && button.closest('[data-contact-letter]'), 'auto');
+      });
+      ['pointerup', 'pointercancel'].forEach(function(name) {
+        contactIndex.addEventListener(name, function() { scrubbingContacts = false; });
+      });
+    }
+    if (app) {
+      app.addEventListener('pointerdown', function(event) {
+        var target = event.target.closest('.phone-app-icon');
+        if (!target || !event.isPrimary) return;
+        window.clearTimeout(longPressTimer);
+        longPressTarget = target;
+        longPressTimer = window.setTimeout(function() {
+          if (!longPressTarget) return;
+          longPressTarget.classList.add('is-wiggling');
+          suppressAppClick = { target: longPressTarget, expires: Date.now() + 500 };
+        }, 520);
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(name) {
+        app.addEventListener(name, function() {
+          window.clearTimeout(longPressTimer);
+          if (longPressTarget) longPressTarget.classList.remove('is-wiggling');
+          longPressTarget = null;
+        });
+      });
+    }
+    if (!homeBar) return;
+    var gestureStart = null;
+    var suppressHomeClick = false;
+    homeBar.addEventListener('pointerdown', function(event) {
+      if (!event.isPrimary) return;
+      gestureStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      if (homeBar.setPointerCapture) homeBar.setPointerCapture(event.pointerId);
+    });
+    homeBar.addEventListener('pointerup', function(event) {
+      if (!gestureStart || gestureStart.id !== event.pointerId) return;
+      var deltaX = event.clientX - gestureStart.x;
+      var deltaY = event.clientY - gestureStart.y;
+      gestureStart = null;
+      if (deltaY < -34) {
+        phoneGoHome();
+      } else if (Math.abs(deltaX) > 42) {
+        phoneSwitchRecentApp(deltaX < 0 ? 1 : -1);
+      } else {
+        return;
+      }
+      suppressHomeClick = true;
+      window.setTimeout(function() { suppressHomeClick = false; }, 500);
+      event.preventDefault();
+    });
+    homeBar.addEventListener('pointercancel', function() { gestureStart = null; });
+    homeBar.addEventListener('click', function(event) {
+      if (suppressHomeClick) {
+        suppressHomeClick = false;
+        event.preventDefault();
+        return;
+      }
+      phoneGoHome();
+    });
+    homeBar.addEventListener('keydown', function(event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        phoneGoHome();
+      }
+    });
+  }
+
   // -- Community toggle
   function initCommunityToggle() {
     var toggleBtn = document.getElementById('community-phone-toggle');
@@ -1960,10 +2483,22 @@
       toggleBtn.setAttribute('aria-pressed', String(phoneOpen));
       toggleBtn.textContent = phoneOpen ? 'Feed' : 'Phone';
       if (phoneOpen) {
+        var frame = document.getElementById('phone-frame');
+        if (frame) {
+          frame.classList.remove('is-waking');
+          void frame.offsetWidth;
+          frame.classList.add('is-waking');
+        }
         updateStatusBar(); phoneUpdateProfile(); phoneRenderFeed();
         phoneViewHistory = [];
         updateWeatherWidget(); phoneShowView('home', { replace: true }); buildRadioList();
         renderFChatRooms();
+      } else {
+        var banner = document.getElementById('phone-notification-banner');
+        if (banner) {
+          banner.classList.remove('is-visible');
+          banner.setAttribute('aria-hidden', 'true');
+        }
       }
     });
   }
@@ -2126,7 +2661,6 @@
 
   // ── Voice notes (MediaRecorder → base64) ────────────────────────
   var mediaRecorder = null;
-  var voiceChunks = [];
   function startVoiceNote(target) {
     if (!window.FeltoraAuth || !window.FeltoraAuth.uid()) {
       showToast('Sign in to send a voice note.');
@@ -2135,19 +2669,32 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder !== 'function') {
       showToast('Voice notes not supported on this browser.'); return;
     }
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
-      voiceChunks = [];
+    var microphoneRequest = navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    }).catch(function(error) {
+      if (error && ['OverconstrainedError', 'NotSupportedError', 'TypeError'].indexOf(error.name) !== -1) {
+        return navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      throw error;
+    });
+    microphoneRequest.then(function(stream) {
+      var chunks = [];
       var mimeType = 'audio/webm';
       if (typeof MediaRecorder.isTypeSupported === 'function') {
         if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mimeType = 'audio/webm;codecs=opus';
         else if (MediaRecorder.isTypeSupported('audio/mp4')) mimeType = 'audio/mp4';
         else if (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')) mimeType = 'audio/ogg;codecs=opus';
       }
+      var recorderOptions = { audioBitsPerSecond: 96000 };
+      if (typeof MediaRecorder.isTypeSupported !== 'function' || MediaRecorder.isTypeSupported(mimeType)) {
+        recorderOptions.mimeType = mimeType;
+      }
+      var recorder;
       try {
-        mediaRecorder = new MediaRecorder(stream, { mimeType: mimeType });
+        recorder = new MediaRecorder(stream, recorderOptions);
       } catch (error) {
         try {
-          mediaRecorder = new MediaRecorder(stream);
+          recorder = new MediaRecorder(stream);
         } catch (fallbackError) {
           stream.getTracks().forEach(function(track) { track.stop(); });
           console.error('Voice recording could not start:', fallbackError);
@@ -2155,13 +2702,14 @@
           return;
         }
       }
-      mediaRecorder.ondataavailable = function(e) { if (e.data.size > 0) voiceChunks.push(e.data); };
-      mediaRecorder.onstop = function() {
+      mediaRecorder = recorder;
+      recorder.ondataavailable = function(e) { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = function() {
         stream.getTracks().forEach(function(t) { t.stop(); });
-        var blobType = mediaRecorder && mediaRecorder.mimeType ? mediaRecorder.mimeType : 'audio/webm';
-        var blob = new Blob(voiceChunks, { type: blobType });
-        // cap at ~500KB (about 30s)
-        if (blob.size > 512000) { showToast('Voice note too long. Max ~30 seconds.'); return; }
+        if (mediaRecorder === recorder) mediaRecorder = null;
+        var blobType = recorder.mimeType || 'audio/webm';
+        var blob = new Blob(chunks, { type: blobType });
+        if (blob.size > 512000) { showToast('Voice note is too large to send. Please record a shorter note.'); return; }
         var reader = new FileReader();
         reader.onload = function() {
           var base64 = reader.result;
@@ -2188,11 +2736,17 @@
         };
         reader.readAsDataURL(blob);
       };
-      mediaRecorder.start();
-      showToast('Recording... tap mic again to send.');
-      // auto-stop after 30s
-      setTimeout(function() { if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop(); }, 30000);
-    }).catch(function() { showToast('Microphone access denied.'); });
+      recorder.start();
+      showToast('Recording directly from your microphone. Tap the mic again to send.');
+      setTimeout(function() {
+        if (recorder.state === 'recording') recorder.stop();
+      }, 30000);
+    }).catch(function(error) {
+      console.error('Voice note recording could not access the microphone:', error);
+      showToast(error && error.name === 'NotAllowedError'
+        ? 'Microphone access was denied. Allow microphone access to record.'
+        : 'Microphone access is unavailable on this device.');
+    });
   }
 
   function stopVoiceNote() {
@@ -2292,6 +2846,8 @@
     if (!phoneApp) return;
     initWalletApp();
     initPhoneNotes();
+    initPhoneGestures();
+    initPhoneIconButtons();
     verifyWalletReturn();
     window.addEventListener('feltora:wallet-updated', function(event) {
       handleWalletUpdate(event.detail);
@@ -2306,6 +2862,11 @@
         activeDMListener.close();
         activeDMListener = null;
       }
+      if (activeDMReceiptListener) {
+        activeDMReceiptListener.close();
+        activeDMReceiptListener = null;
+      }
+      activeDMReceiptState = {};
       var chatMessages = document.getElementById('phone-chat-messages');
       var messageInbox = document.getElementById('phone-message-inbox');
       var chatView = document.getElementById('phone-chat-view');
@@ -2370,16 +2931,26 @@
       var cameraStart = e.target.closest('#phone-camera-start');
       var cameraCapture = e.target.closest('#phone-camera-capture');
       var weatherLocate = e.target.closest('#phone-weather-locate');
+      var chatEmojiToggle = e.target.closest('[data-chat-emoji-toggle]');
+      var chatEmojiChoice = e.target.closest('.chat-emoji-choice');
+      var chatAttach = e.target.closest('[data-chat-attach]');
+      var chatRemoveAttachment = e.target.closest('[data-chat-remove-attachment]');
+      var chatSuggestion = e.target.closest('[data-chat-suggestion]');
+      var contactLetter = e.target.closest('[data-contact-letter]');
 
       if (icon) {
+        if (suppressAppClick && suppressAppClick.target === icon && Date.now() < suppressAppClick.expires) {
+          suppressAppClick = null;
+          e.preventDefault();
+          return;
+        }
         var app = icon.dataset.open;
         if (app === 'feltora') { phoneRenderFeed(); phoneUpdateProfile(); }
         if (app === 'contacts') renderContacts();
-        if (app === 'messages') renderMessageInbox();
         if (app === 'feltorachat') renderFChatRooms();
         if (app === 'orion') initOrion();
         if (app === 'settings') { phoneUpdateProfile(); initPhoneSettings(); }
-        phoneShowView(app);
+        phoneShowView(app, { source: icon });
         if (app === 'camera') void startPhoneCamera();
       }
       if (phoneNav) phoneShowView(phoneNav.dataset.phoneNav);
@@ -2391,6 +2962,41 @@
       if (cameraStart) void startPhoneCamera();
       if (cameraCapture) capturePhonePhoto();
       if (weatherLocate) fetchLocalWeather();
+      if (contactLetter) {
+        var targetSection = document.getElementById('phone-contact-section-' + contactLetter.dataset.contactLetter);
+        if (targetSection) targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      if (chatAttach) {
+        var fileInput = document.getElementById(chatAttach.dataset.chatAttach === 'dm' ? 'phone-chat-file' : 'fchat-file');
+        if (fileInput) fileInput.click();
+      }
+      if (chatRemoveAttachment) clearPendingChatAttachment();
+      if (chatEmojiToggle) {
+        var pickerId = chatEmojiToggle.dataset.chatEmojiToggle === 'dm' ? 'phone-chat-emoji-picker' : 'fchat-emoji-picker';
+        var picker = document.getElementById(pickerId);
+        if (picker) picker.hidden = !picker.hidden;
+      }
+      if (chatEmojiChoice) {
+        var emojiPicker = chatEmojiChoice.closest('.chat-emoji-picker');
+        var emojiKind = emojiPicker && emojiPicker.dataset.chatKind;
+        var emojiInput = document.getElementById(emojiKind === 'dm' ? 'phone-chat-input' : 'fchat-input');
+        if (emojiInput) {
+          var selectionStart = emojiInput.selectionStart === null ? emojiInput.value.length : emojiInput.selectionStart;
+          var selectionEnd = emojiInput.selectionEnd === null ? selectionStart : emojiInput.selectionEnd;
+          emojiInput.setRangeText(chatEmojiChoice.textContent, selectionStart, selectionEnd, 'end');
+          emojiInput.dispatchEvent(new Event('input', { bubbles: true }));
+          emojiInput.focus();
+        }
+        if (emojiPicker) emojiPicker.hidden = true;
+      }
+      if (chatSuggestion) {
+        var suggestionInput = document.getElementById(chatSuggestion.dataset.chatKind === 'dm' ? 'phone-chat-input' : 'fchat-input');
+        if (suggestionInput) {
+          suggestionInput.value = chatSuggestion.dataset.chatSuggestion || '';
+          suggestionInput.focus();
+          suggestionInput.setSelectionRange(suggestionInput.value.length, suggestionInput.value.length);
+        }
+      }
       if (tab) {
         var tabId = tab.dataset.tab;
         document.querySelectorAll('.pft-tab').forEach(function(t) { t.classList.remove('active'); });
@@ -2408,12 +3014,12 @@
         if (retryChat && retryChat.dataset.friend) renderChat(retryChat.dataset.friend, true);
       }
       if (voiceBtn) {
-        var fid = voiceBtn.dataset.friend;
+        var activeChat = document.getElementById('phone-chat-view');
+        var fid = voiceBtn.dataset.friend || (activeChat && activeChat.dataset.friend);
         if (mediaRecorder && mediaRecorder.state === 'recording') {
           stopVoiceNote();
         } else {
-          renderChat(fid);
-          startVoiceNote({ type: 'dm', id: fid });
+          if (fid) startVoiceNote({ type: 'dm', id: fid });
         }
       }
       if (stationBtn) {
@@ -2432,9 +3038,12 @@
       if (sendBtn) {
         var input = document.getElementById('phone-chat-input');
         var chatView = document.getElementById('phone-chat-view');
-        if (!input || !input.value.trim() || !chatView) return;
+        if (!input || !chatView) return;
+        var friendId = chatView.dataset.friend;
         var txt = input.value.trim();
-        if (isAbusive(txt)) {
+        var pendingDmAttachment = pendingChatAttachment && pendingChatAttachment.target === 'dm:' + friendId;
+        if (!txt && !pendingDmAttachment) return;
+        if (txt && isAbusive(txt)) {
           showToast('Message blocked: this wording was recently blocked under our respectful-chat guidelines. Please edit it before sending.');
           input.focus();
           return;
@@ -2453,15 +3062,32 @@
         }
         input.value = '';
         sendBtn.disabled = true;
-        window.FeltoraFirebase.sendDM(chatView.dataset.friend, msg).then(function() {
-          saveMessage(chatView.dataset.friend, msg);
-          renderChatMsgs(getMessages(chatView.dataset.friend), chatView.dataset.friend);
+        if (pendingDmAttachment) {
+          pendingDmAttachment.uploading = true;
+          showPendingChatAttachment('dm:' + friendId);
+        }
+        prepareChatAttachment(msg, 'dm', friendId).then(function() {
+          return window.FeltoraFirebase.sendDM(friendId, msg);
+        }).then(function() {
+          if (pendingChatAttachment === pendingDmAttachment) clearPendingChatAttachment();
+          saveMessage(friendId, msg);
+          renderChatMsgs(getMessages(friendId), friendId);
           renderMessageInbox();
         }).catch(function(error) {
           input.value = txt;
+          if (pendingChatAttachment === pendingDmAttachment && pendingDmAttachment) {
+            pendingDmAttachment.uploading = false;
+            showPendingChatAttachment('dm:' + friendId);
+          }
           console.error('Private message could not be sent:', error);
           showToast(error.message || 'Message could not be sent. Check your connection and try again.');
-        }).finally(function() { sendBtn.disabled = false; });
+        }).finally(function() {
+          if (pendingChatAttachment === pendingDmAttachment && pendingDmAttachment) {
+            pendingDmAttachment.uploading = false;
+            showPendingChatAttachment('dm:' + friendId);
+          }
+          sendBtn.disabled = false;
+        });
       }
       if (fchatRoomRow) openFChatRoom(fchatRoomRow.dataset.roomId, fchatRoomRow.dataset.roomName);
       if (fchatBack) {
@@ -2473,9 +3099,12 @@
       if (fchatSend) {
         var inp = document.getElementById('fchat-input');
         var rv = document.getElementById('fchat-room-view');
-        if (!inp || !inp.value.trim() || !rv) return;
+        if (!inp || !rv) return;
+        var roomId = rv.dataset.room;
         var txt2 = inp.value.trim();
-        if (isAbusive(txt2)) {
+        var pendingFchatAttachment = pendingChatAttachment && pendingChatAttachment.target === 'fchat:' + roomId;
+        if (!txt2 && !pendingFchatAttachment) return;
+        if (txt2 && isAbusive(txt2)) {
           showToast('That message was blocked because it does not meet our respectful-chat guidelines. Please edit it and try again.');
           inp.focus();
           return;
@@ -2491,15 +3120,26 @@
         }
         var msg2 = { from: me2, text: txt2, ts: Date.now() };
         fchatSend.disabled = true;
-        window.FeltoraFirebase.sendFChat(rv.dataset.room, msg2).then(function() {
+        if (pendingFchatAttachment) {
+          pendingFchatAttachment.uploading = true;
+          showPendingChatAttachment('fchat:' + roomId);
+        }
+        prepareChatAttachment(msg2, 'fchat', roomId).then(function() {
+          return window.FeltoraFirebase.sendFChat(roomId, msg2);
+        }).then(function() {
           inp.value = '';
-          saveFChatMessage(rv.dataset.room, msg2);
-          renderFChatMsgList(getFChatMessages(rv.dataset.room), rv.dataset.room);
+          if (pendingChatAttachment === pendingFchatAttachment) clearPendingChatAttachment();
+          saveFChatMessage(roomId, msg2);
+          renderFChatMsgList(getFChatMessages(roomId), roomId);
           renderFChatRooms();
         }).catch(function(error) {
           console.error('FeltoraChat message could not be sent:', error);
           showToast(error.message || 'Message could not be sent. Check your connection and try again.');
         }).finally(function() {
+          if (pendingChatAttachment === pendingFchatAttachment && pendingFchatAttachment) {
+            pendingFchatAttachment.uploading = false;
+            showPendingChatAttachment('fchat:' + roomId);
+          }
           fchatSend.disabled = false;
         });
       }
@@ -2517,6 +3157,34 @@
         var msgEl = reactBtn.closest('.fchat-msg, .phone-msg');
         if (msgEl) showReactionPicker(msgEl, reactBtn.dataset.ts, reactBtn.dataset.conv);
       }
+    });
+
+    phoneApp.addEventListener('change', function(event) {
+      var fileInput = event.target;
+      if (!fileInput || (fileInput.id !== 'phone-chat-file' && fileInput.id !== 'fchat-file')) return;
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      var kind = fileInput.id === 'phone-chat-file' ? 'dm' : 'fchat';
+      var chatView = document.getElementById(kind === 'dm' ? 'phone-chat-view' : 'fchat-room-view');
+      var conversationId = kind === 'dm' ? chatView && chatView.dataset.friend : chatView && chatView.dataset.room;
+      if (!conversationId || !window.FeltoraAuth || !window.FeltoraAuth.uid()) {
+        fileInput.value = '';
+        showToast('Sign in and open a chat before attaching media.');
+        return;
+      }
+      var target = kind + ':' + conversationId;
+      inspectChatAttachment(file).then(function(attachment) {
+        if (activeChatComposer !== target) {
+          URL.revokeObjectURL(attachment.previewUrl);
+          return;
+        }
+        clearPendingChatAttachment();
+        pendingChatAttachment = Object.assign(attachment, { target: target, uploaded: null, uploading: false });
+        showPendingChatAttachment(target);
+      }).catch(function(error) {
+        fileInput.value = '';
+        showToast(error.message || 'This attachment could not be prepared.');
+      });
     });
 
     phoneApp.addEventListener('keydown', function(e) {

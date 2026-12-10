@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/styles.css?v=20261210-v18">
+  <link rel="stylesheet" href="css/styles.css?v=20261210-v20">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/logo.svg">
 </head>
@@ -495,9 +495,16 @@
       <div class="footer-row">
         <div class="action-row">
           <div class="aim-controls" role="group" aria-label="Fine aim controls">
-            <button class="aim-btn" id="aim-left" type="button" aria-label="Aim left">◂</button>
+            <button class="aim-btn" id="aim-left" type="button" aria-label="Aim left by half a degree" title="Fine aim · 0.5°">◂</button>
             <span class="aim-label">AIM</span>
-            <button class="aim-btn" id="aim-right" type="button" aria-label="Aim right">▸</button>
+            <button class="aim-btn" id="aim-right" type="button" aria-label="Aim right by half a degree" title="Fine aim · 0.5°">▸</button>
+          </div>
+          <div class="nine-ball-actions" id="nine-ball-actions" role="group" aria-label="9-ball options and break decisions" hidden>
+            <button class="ghost-btn" id="push-out-toggle" type="button" aria-pressed="false" hidden>Push out</button>
+            <button class="ghost-btn" id="push-out-take" type="button" hidden>Take the shot</button>
+            <button class="ghost-btn" id="push-out-return" type="button" hidden>Pass it back</button>
+            <button class="ghost-btn" id="three-ball-accept" type="button" hidden>Accept table</button>
+            <button class="ghost-btn" id="three-ball-return" type="button" hidden>Return break</button>
           </div>
           <button class="ghost-btn" id="zoom-toggle" type="button" aria-pressed="false">Zoom 1×</button>
           <button class="ghost-btn" id="spin-toggle" type="button" aria-expanded="false" aria-controls="spin-panel">Spin</button>
@@ -714,11 +721,27 @@
         <!-- Phone mockup view -->
         <div id="community-phone-view" hidden>
           <div class="phone-frame" id="phone-frame">
-            <div class="phone-notch"></div>
             <div class="phone-screen">
               <div class="phone-status-bar">
                 <span class="phone-time" id="phone-time">9:41</span>
-                <span id="phone-battery" style="font-size:0.55rem;">🔋 100%</span>
+                <span class="phone-dynamic-island" aria-hidden="true"></span>
+                <div class="phone-status-icons" aria-label="Phone status">
+                  <span class="phone-status-icon" data-icon="signal" data-icon-size="16"></span>
+                  <span class="phone-status-icon" data-icon="wifi" data-icon-size="16"></span>
+                  <span class="phone-battery-wrap" id="phone-battery-wrap" aria-label="Battery 100%">
+                    <svg class="phone-battery-svg" viewBox="0 0 24 12" aria-hidden="true">
+                      <rect class="phone-battery-outline" x="1" y="1" width="19" height="10" rx="2"></rect>
+                      <rect class="phone-battery-level" id="phone-battery-level" x="3" y="3" width="15" height="6" rx="1"></rect>
+                      <path class="phone-battery-cap" d="M22 4v4"></path>
+                      <path class="phone-battery-bolt" d="m11 2-3 5h3l-1 3 4-5h-3l1-3z"></path>
+                    </svg>
+                    <span id="phone-battery">100%</span>
+                  </span>
+                </div>
+              </div>
+              <div id="phone-notification-banner" class="phone-notification-banner" role="status" aria-live="polite" aria-hidden="true">
+                <span class="phone-notification-icon" id="phone-notification-icon" data-icon="bell" data-icon-size="20"></span>
+                <span class="phone-notification-copy"><small id="phone-notification-title">FELTORA</small><strong id="phone-notification-message"></strong></span>
               </div>
               <div class="phone-app" id="phone-app">
                 <!-- Home screen -->
@@ -726,73 +749,82 @@
                   <div class="phone-wallpaper"></div>
                   <div class="phone-app-grid">
                     <button class="phone-app-icon" data-open="feltora" aria-label="FELTORA">
-                      <span class="pai-art"><img src="assets/logo.svg" alt="" style="width:100%;height:100%;border-radius:14px;"></span>
+                      <span class="pai-art pai-feltora"><img src="assets/logo.svg" alt=""></span>
                       <span>FELTORA</span>
                     </button>
                     <button class="phone-app-icon" data-open="messages" aria-label="Messages">
-                      <span class="pai-art pai-messages">&#x1F4AC;</span>
+                      <span class="pai-art pai-messages" data-icon="message" data-icon-size="26"></span>
                       <span>Messages</span>
                     </button>
                     <button class="phone-app-icon" data-open="activity" aria-label="Wallet activity and notifications">
-                      <span class="pai-art pai-notifications">&#x1F514;</span>
+                      <span class="pai-art pai-notifications" data-icon="bell" data-icon-size="26"></span>
                       <span>Activity</span>
                     </button>
                     <button class="phone-app-icon" data-open="notes" aria-label="Notes">
-                      <span class="pai-art pai-notes">&#x1F4DD;</span>
+                      <span class="pai-art pai-notes" data-icon="notes" data-icon-size="26"></span>
                       <span>Notes</span>
                     </button>
                     <button class="phone-app-icon" data-open="camera" aria-label="Camera">
-                      <span class="pai-art pai-camera">&#x1F4F7;</span>
+                      <span class="pai-art pai-camera" data-icon="camera" data-icon-size="26"></span>
                       <span>Camera</span>
                     </button>
                     <button class="phone-app-icon" data-open="music" aria-label="Music">
-                      <span class="pai-art pai-music">&#x1F3B5;</span>
+                      <span class="pai-art pai-music" data-icon="music" data-icon-size="26"></span>
                       <span>Music</span>
                     </button>
                     <button class="phone-app-icon" data-open="gallery" aria-label="Gallery">
-                      <span class="pai-art pai-gallery">&#x1F5BC;&#xFE0F;</span>
+                      <span class="pai-art pai-gallery" data-icon="gallery" data-icon-size="26"></span>
                       <span>Gallery</span>
                     </button>
                     <button class="phone-app-icon" data-open="settings" aria-label="Settings">
-                      <span class="pai-art pai-settings">&#x2699;&#xFE0F;</span>
+                      <span class="pai-art pai-settings" data-icon="settings" data-icon-size="26"></span>
                       <span>Settings</span>
                     </button>
                     <button class="phone-app-icon" data-open="contacts" aria-label="Contacts">
-                      <span class="pai-art pai-contacts">&#x1F465;</span>
+                      <span class="pai-art pai-contacts" data-icon="contacts" data-icon-size="26"></span>
                       <span>Contacts</span>
                     </button>
                     <button class="phone-app-icon" data-open="radio" aria-label="Radio">
-                      <span class="pai-art pai-radio">&#x1F4FB;</span>
+                      <span class="pai-art pai-radio" data-icon="radio" data-icon-size="26"></span>
                       <span>Radio</span>
                     </button>
                     <button class="phone-app-icon" data-open="mpesa" aria-label="Wallet">
-                      <span class="pai-art pai-wallet">✦</span>
+                      <span class="pai-art pai-wallet" data-icon="wallet" data-icon-size="26"></span>
                       <span>Wallet</span>
                     </button>
                     <button class="phone-app-icon" data-open="store" aria-label="Store">
-                      <span class="pai-art pai-store">✦</span>
+                      <span class="pai-art pai-store" data-icon="store" data-icon-size="26"></span>
                       <span>Store</span>
                     </button>
                     <button class="phone-app-icon" data-open="weather" aria-label="Weather">
-                      <span class="pai-art pai-weather">&#x26C5;</span>
+                      <span class="pai-art pai-weather" data-icon="weather" data-icon-size="26"></span>
                       <span>Weather</span>
                     </button>
                     <button class="phone-app-icon" data-open="browser" aria-label="Browser">
-                      <span class="pai-art pai-browser">&#x1F310;</span>
+                      <span class="pai-art pai-browser" data-icon="browser" data-icon-size="26"></span>
                       <span>Browser</span>
                     </button>
                     <button class="phone-app-icon" data-open="orion" aria-label="Orion AI">
-                      <span class="pai-art pai-orion">&#x2728;</span>
+                      <span class="pai-art pai-orion" data-icon="ai" data-icon-size="26"></span>
                       <span>Orion AI</span>
                     </button>
                     <button class="phone-app-icon" data-open="feltorachat" aria-label="FeltoraChat">
-                      <span class="pai-art pai-fchat">&#x1F4AC;</span>
+                      <span class="pai-art pai-fchat" data-icon="chat" data-icon-size="26"></span>
                       <span>FeltoraChat</span>
                     </button>
                   </div>
                   <div class="phone-dock">
                     <button class="phone-app-icon dock-icon" data-open="feltora" aria-label="FELTORA">
-                      <span class="pai-art"><img src="assets/logo.svg" alt="" style="width:100%;height:100%;border-radius:10px;"></span>
+                      <span class="pai-art pai-feltora"><img src="assets/logo.svg" alt=""></span>
+                    </button>
+                    <button class="phone-app-icon dock-icon" data-open="messages" aria-label="Messages">
+                      <span class="pai-art pai-messages" data-icon="message" data-icon-size="27"></span>
+                    </button>
+                    <button class="phone-app-icon dock-icon" data-open="contacts" aria-label="Contacts">
+                      <span class="pai-art pai-contacts" data-icon="contacts" data-icon-size="27"></span>
+                    </button>
+                    <button class="phone-app-icon dock-icon" data-open="feltorachat" aria-label="FeltoraChat">
+                      <span class="pai-art pai-fchat" data-icon="chat" data-icon-size="27"></span>
                     </button>
                   </div>
                 </div>
@@ -873,7 +905,14 @@
                 <div class="phone-view" id="phone-music">
                   <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Live music</span><span></span></div>
                   <div class="phone-music-content">
-                    <div class="phone-music-now"><span>LIVE RADIO</span><strong id="music-now-playing">Choose a station</strong><p id="music-status" role="status" aria-live="polite">Free streams from radio broadcasters. Playback needs an internet connection.</p><button id="music-play-btn" class="wallet-action-btn secondary" type="button">▶ Play station</button></div>
+                    <div class="phone-music-now">
+                      <span>LIVE RADIO</span>
+                      <div class="phone-radio-art" id="music-radio-art"><span data-icon="music" data-icon-size="38"></span></div>
+                      <div class="phone-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                      <strong id="music-now-playing">Choose a station</strong>
+                      <p id="music-status" role="status" aria-live="polite">Free streams from radio broadcasters. Playback needs an internet connection.</p>
+                      <button id="music-play-btn" class="wallet-action-btn secondary" type="button"><span data-icon="play" data-icon-size="14"></span> Play station</button>
+                    </div>
                     <div class="phone-music-section-title">Available stations</div>
                     <div id="music-stations-list" class="phone-music-stations"></div>
                     <a class="phone-radio-source" href="https://www.radio-browser.info/" target="_blank" rel="noopener noreferrer">Station directory: Radio Browser</a>
@@ -911,7 +950,10 @@
                     <div><input id="phone-contact-search" type="search" maxlength="18" autocomplete="off" placeholder="Enter exact username"><button id="phone-contact-add" type="button">Add</button></div>
                     <p id="phone-contact-status" role="status" aria-live="polite"></p>
                   </div>
-                  <div id="phone-contacts-list" style="flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;"></div>
+                  <div class="phone-contacts-layout">
+                    <div id="phone-contacts-list" class="phone-contacts-list"></div>
+                    <nav id="phone-contacts-index" class="phone-contacts-index" aria-label="Jump to contacts section"></nav>
+                  </div>
                   <div id="phone-chat-view" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
                     <div class="phone-app-header">
                       <button id="phone-chat-back" style="background:none;border:none;color:#00f0a8;font-size:1rem;cursor:pointer;padding:4px 6px;">&#x2190;</button>
@@ -923,9 +965,20 @@
                       <button id="phone-chat-retry" type="button">Retry</button>
                     </div>
                     <div id="phone-chat-messages" style="flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;background:#050a08;"></div>
-                    <div style="display:flex;gap:6px;padding:8px;background:rgba(0,0,0,0.4);border-top:1px solid rgba(255,255,255,0.06);">
-                      <input id="phone-chat-input" type="text" placeholder="Message..." maxlength="200" style="flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:7px 12px;color:#fff;font-size:0.68rem;outline:none;">
-                      <button id="phone-chat-send" style="background:#00f0a8;border:none;border-radius:50%;width:32px;height:32px;cursor:pointer;font-size:0.9rem;flex-shrink:0;">&#x27A4;</button>
+                    <div class="chat-composer">
+                      <div id="phone-chat-attachment-info" class="chat-attachment-info" hidden></div>
+                      <div id="phone-chat-emoji-picker" class="chat-emoji-picker" data-chat-kind="dm" hidden>
+                        <button type="button" class="chat-emoji-choice">😀</button><button type="button" class="chat-emoji-choice">😂</button><button type="button" class="chat-emoji-choice">❤️</button><button type="button" class="chat-emoji-choice">👍</button><button type="button" class="chat-emoji-choice">🎱</button><button type="button" class="chat-emoji-choice">🏆</button><button type="button" class="chat-emoji-choice">🔥</button><button type="button" class="chat-emoji-choice">👋</button>
+                      </div>
+                      <div class="chat-input-row">
+                        <input id="phone-chat-input" type="text" placeholder="Message..." maxlength="200" autocomplete="off">
+                        <button type="button" class="chat-tool-btn" data-chat-emoji-toggle="dm" aria-label="Choose emoji">☺</button>
+                        <button type="button" class="chat-tool-btn" data-chat-attach="dm" aria-label="Attach image or video">＋</button>
+                        <input id="phone-chat-file" class="chat-file-input" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden>
+                        <button type="button" class="phone-voice-btn chat-tool-btn" data-friend="" aria-label="Record voice note">&#x1F3A4;</button>
+                        <button id="phone-chat-send" type="button" aria-label="Send message">&#x27A4;</button>
+                      </div>
+                      <small class="chat-composer-help">Images up to 5 MB · videos up to 15 seconds / 15 MB</small>
                     </div>
                   </div>
                 </div>
@@ -933,25 +986,26 @@
                 <!-- Radio app -->
                 <div class="phone-view" id="phone-radio">
                   <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Radio Kenya</span><span></span></div>
-                  <div style="flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px;background:#050a08;">
-                    <div style="background:rgba(0,240,168,0.08);border:1px solid rgba(0,240,168,0.2);border-radius:12px;padding:12px;text-align:center;">
-                      <div style="font-size:1.4rem;margin-bottom:4px;">📻</div>
+                  <div class="phone-radio-content">
+                    <div class="phone-radio-now">
+                      <div class="phone-radio-art" id="radio-radio-art"><span data-icon="radio" data-icon-size="38"></span></div>
+                      <div class="phone-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
                       <div style="font-size:0.65rem;color:rgba(255,255,255,0.5);">Now Playing</div>
                       <div id="radio-now-playing" style="font:700 0.78rem/1.3 system-ui,sans-serif;color:#00f0a8;margin:4px 0;">Not playing</div>
                       <div id="radio-status" style="font-size:0.6rem;color:rgba(255,255,255,0.3);"></div>
-                      <button id="radio-play-btn" style="margin-top:8px;padding:6px 16px;border-radius:20px;border:1px solid #00f0a8;background:rgba(0,240,168,0.12);color:#00f0a8;font:700 0.72rem/1 system-ui,sans-serif;cursor:pointer;">&#x25B6; Play</button>
+                      <button id="radio-play-btn" class="phone-radio-play-btn" type="button"><span data-icon="play" data-icon-size="13"></span> Play</button>
                     </div>
-                    <div style="font:700 0.62rem/1 system-ui,sans-serif;color:rgba(255,255,255,0.4);letter-spacing:0.08em;text-transform:uppercase;padding:0 2px;">Stations</div>
-                    <div id="radio-stations-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+                    <div class="phone-music-section-title">Stations</div>
+                    <div id="radio-stations-list" class="phone-music-stations"></div>
                   </div>
                 </div>
 
                 <!-- Game wallet -->
                 <div class="phone-view" id="phone-mpesa">
-                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">FELTORA Wallet</span><button class="wallet-refresh-btn" id="wallet-refresh" type="button" aria-label="Refresh wallet">↻</button></div>
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">FELTORA Wallet</span><button class="wallet-refresh-btn" id="wallet-refresh" data-wallet-refresh type="button" aria-label="Refresh wallet">↻</button></div>
                   <div class="wallet-content">
                     <section class="wallet-balance-card" aria-label="Game credit balance">
-                      <div class="wallet-balance-heading"><span>AVAILABLE BALANCE</span><button class="wallet-refresh-btn" id="wallet-refresh" type="button" aria-label="Refresh wallet">↻</button></div>
+                      <div class="wallet-balance-heading"><span>AVAILABLE WALLET CREDITS</span><button class="wallet-refresh-btn" id="wallet-balance-refresh" data-wallet-refresh type="button" aria-label="Refresh wallet balance">↻</button></div>
                       <strong id="wallet-balance">0</strong>
                       <small>Game credits · 10 credits = KSh 1 for reference</small>
                     </section>
@@ -1011,11 +1065,12 @@
                 <!-- Weather app -->
                 <div class="phone-view" id="phone-weather">
                   <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Weather</span><span></span></div>
-                  <div style="flex:1;background:linear-gradient(160deg,#1a3a5c,#0d1f33);display:flex;flex-direction:column;align-items:center;padding:20px 12px;gap:8px;">
-                    <div id="phone-weather-location" style="font-size:0.7rem;color:rgba(255,255,255,0.6);">Nairobi, Kenya</div>
-                    <div id="phone-weather-widget" style="font:400 0.9rem/1.5 system-ui,sans-serif;color:#fff;text-align:center;">&#x1F324; Loading&#x2026;</div>
+                  <div id="phone-weather-sky" class="phone-weather-sky" data-condition="cloudy">
+                    <div class="phone-weather-orb" aria-hidden="true"></div>
+                    <div id="phone-weather-location" class="phone-weather-location">Nairobi, Kenya</div>
+                    <div id="phone-weather-widget" class="phone-weather-widget"><span data-icon="cloud" data-icon-size="54"></span><strong>--°</strong><small>Loading weather…</small></div>
                     <button id="phone-weather-locate" type="button" class="phone-weather-locate">Use my location</button>
-                    <div id="phone-weather-status" style="font-size:0.62rem;color:rgba(255,255,255,0.55);text-align:center;line-height:1.45;" role="status" aria-live="polite">Live weather via Open-Meteo.</div>
+                    <div id="phone-weather-status" class="phone-weather-status" role="status" aria-live="polite">Live weather via Open-Meteo.</div>
                   </div>
                 </div>
 
@@ -1064,11 +1119,19 @@
                       <span></span>
                     </div>
                     <div id="fchat-messages" class="fchat-messages"></div>
+                    <div id="fchat-attachment-info" class="chat-attachment-info" hidden></div>
+                    <div id="fchat-emoji-picker" class="chat-emoji-picker" data-chat-kind="fchat" hidden>
+                      <button type="button" class="chat-emoji-choice">😀</button><button type="button" class="chat-emoji-choice">😂</button><button type="button" class="chat-emoji-choice">❤️</button><button type="button" class="chat-emoji-choice">👍</button><button type="button" class="chat-emoji-choice">🎱</button><button type="button" class="chat-emoji-choice">🏆</button><button type="button" class="chat-emoji-choice">🔥</button><button type="button" class="chat-emoji-choice">👋</button>
+                    </div>
                     <div class="fchat-input-row">
                       <input id="fchat-input" class="fchat-input" type="text" placeholder="Message..." maxlength="300">
+                      <button type="button" class="chat-tool-btn" data-chat-emoji-toggle="fchat" aria-label="Choose emoji">☺</button>
+                      <button type="button" class="chat-tool-btn" data-chat-attach="fchat" aria-label="Attach image or video">＋</button>
+                      <input id="fchat-file" class="chat-file-input" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" hidden>
                       <button id="fchat-voice-btn" class="fchat-voice-btn" title="Voice note">&#x1F3A4;</button>
-                      <button id="fchat-send" class="fchat-send-btn">&#x27A4;</button>
+                      <button id="fchat-send" class="fchat-send-btn" type="button" aria-label="Send message">&#x27A4;</button>
                     </div>
+                    <small class="chat-composer-help">Images up to 5 MB · videos up to 15 seconds / 15 MB</small>
                   </div>
                 </div>
 
@@ -1094,16 +1157,16 @@
 
               </div>
             </div>
-            <div class="phone-home-bar"></div>
+            <button type="button" class="phone-home-bar" aria-label="Go home or swipe horizontally to switch apps"></button>
           </div>
         </div>
 
         <!-- Call overlay -->
         <div id="call-overlay" class="call-overlay" hidden>
-          <div style="font-size:3rem;">📞</div>
+          <div data-icon="phone" data-icon-size="44" style="color:#fff;"></div>
           <div id="call-name" style="font:800 1.3rem/1 system-ui,sans-serif;color:#fff;"></div>
           <div id="call-status" style="font:400 0.85rem/1 system-ui,sans-serif;color:rgba(255,255,255,0.5);">Calling…</div>
-          <button id="call-end-btn" style="margin-top:24px;width:64px;height:64px;border-radius:50%;border:none;background:#ff3b30;color:#fff;font-size:1.4rem;cursor:pointer;box-shadow:0 4px 20px rgba(255,59,48,0.5);">&#x260F;</button>
+          <button id="call-end-btn" style="margin-top:24px;width:64px;height:64px;border-radius:50%;border:none;background:#ff3b30;color:#fff;cursor:pointer;box-shadow:0 4px 20px rgba(255,59,48,0.5);" aria-label="End call"><span data-icon="endcall" data-icon-size="24"></span></button>
         </div>
 
         <div class="community-tabs" role="tablist" aria-label="Feed categories">
@@ -1247,7 +1310,7 @@
   <div id="game-phone-modal" class="game-phone-modal" hidden>
     <div class="game-phone-modal-backdrop" id="game-phone-modal-backdrop"></div>
     <div class="game-phone-modal-inner" id="game-phone-modal-inner">
-      <button class="game-phone-modal-close" id="game-phone-modal-close" type="button" aria-label="Close phone">&#x2715;</button>
+      <button class="game-phone-modal-close" id="game-phone-modal-close" type="button" aria-label="Close phone"><span data-icon="close" data-icon-size="16"></span></button>
     </div>
   </div>
 
@@ -1256,15 +1319,15 @@
   <script src="https://js.paystack.co/v2/inline.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="src/auth.js?v=20261107-v15" defer></script>
-  <script src="src/icons.js?v=20261107-v5" defer></script>
+  <script src="src/icons.js?v=20261210-v6" defer></script>
   <script src="src/mascots.js?v=20261210-v6" defer></script>
   <script src="src/online.js?v=20261210-v6" defer></script>
-  <script src="src/game.js?v=20261210-v20" defer></script>
+  <script src="src/game.js?v=20261210-v22" defer></script>
   <script src="src/community.js?v=20261210-v16" defer></script>
   <script src="src/onboarding.js?v=20261107-v9" defer></script>
-  <script src="src/firebase.js?v=20261210-v11" defer></script>
-  <script src="src/store.js?v=20261210-v11" defer></script>
-  <script src="src/phone.js?v=20261210-v19" defer></script>
+  <script src="src/firebase.js?v=20261210-v13" defer></script>
+  <script src="src/store.js?v=20261210-v12" defer></script>
+  <script src="src/phone.js?v=20261210-v22" defer></script>
   <script>
     // Interactive logo — click spins the 8-ball and strikes the cue
     function triggerLogoSpin(el) {

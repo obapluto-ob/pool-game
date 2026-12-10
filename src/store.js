@@ -146,6 +146,7 @@
     if (walletState.uid && walletState.uid !== uid) {
       walletState = { balance: 0, inventory: {}, transactions: [], loaded: false, uid: uid };
     }
+    if (action === 'purchase' || action === 'transfer') await refreshWallet();
     var idToken = await auth.getIdToken();
     var response = await fetch('/api/wallet', {
       method: 'POST',
@@ -159,6 +160,11 @@
     if (!response.ok) {
       var error = new Error(result.error || 'The wallet request could not be completed.');
       error.status = response.status;
+      if (response.status === 409 && (action === 'purchase' || action === 'transfer')) {
+        await refreshWallet().catch(function(refreshError) {
+          console.error('Wallet balance could not be refreshed after a rejected action:', refreshError);
+        });
+      }
       throw error;
     }
     if (Number.isSafeInteger(result.balance)) syncWallet(result);
@@ -428,7 +434,6 @@
     var profile = account();
     if (!profile) throw new Error('Sign in to purchase store items.');
     if (!item || !item.price || owns(item, profile)) return false;
-    if (!currentWallet().loaded) await refreshWallet();
     var result = await walletAction('purchase', {
       category: item.category,
       itemId: item.id,

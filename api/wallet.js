@@ -374,7 +374,10 @@ async function purchaseItem(database, identity, body) {
   });
   const wallet = normalizeWallet(result.snapshot.val());
   if (!result.committed && !wallet.inventory[item.category].includes(itemId)) {
-    if (wallet.balance < item.credits) throw httpError(409, 'Not enough wallet credits for this item.');
+    if (wallet.balance < item.credits) {
+      throw httpError(409, 'Not enough wallet credits. Available: '
+        + wallet.balance.toLocaleString() + '; required: ' + item.credits.toLocaleString() + '.');
+    }
     throw httpError(409, 'This item could not be purchased. Refresh the store and try again.');
   }
   return readWallet(database, identity.uid);
@@ -411,7 +414,8 @@ async function applyTransferLeg(database, uid, reference, amount, entry) {
   const wallet = normalizeWallet(result.snapshot.val());
   if (!result.committed && !wallet.transactions[reference]) {
     if (entry.direction === 'out' && wallet.balance < amount) {
-      throw httpError(409, 'Not enough wallet credits to send that amount.');
+      throw httpError(409, 'Not enough wallet credits. Available: '
+        + wallet.balance.toLocaleString() + '; requested: ' + amount.toLocaleString() + '.');
     }
     throw httpError(503, 'The transfer could not be saved yet. Refresh your wallet to retry safely.');
   }

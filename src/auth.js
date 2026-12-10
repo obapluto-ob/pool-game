@@ -269,6 +269,7 @@ const Auth = (() => {
       cue: account.cue,
       felt: account.felt,
       ballSkin: account.ballSkin || 'classic',
+      tableShape: account.tableShape || 'classic',
       title: account.title,
       customTitle: account.customTitle || '',
       vibe: account.vibe,
@@ -284,6 +285,7 @@ const Auth = (() => {
         felts: ['green', 'blue', 'burgundy', 'slate', 'sand'],
         balls: [],
         mascots: ['marlow', 'ivy', 'rook', 'pip'],
+        tables: ['classic'],
         titles: [],
         tipTier: 0
       },
@@ -306,6 +308,7 @@ const Auth = (() => {
     const accounts = load();
     const account = Object.assign({
       ballSkin: 'classic',
+      tableShape: 'classic',
       customTitle: '',
       xp: 0,
       dailyStreak: 0,
@@ -318,6 +321,7 @@ const Auth = (() => {
         felts: ['green', 'blue', 'burgundy', 'slate', 'sand'],
         balls: [],
         mascots: ['marlow', 'ivy', 'rook', 'pip'],
+        tables: ['classic'],
         titles: [],
         tipTier: 0
       },
@@ -328,7 +332,7 @@ const Auth = (() => {
       stats: (existing && existing.stats) || (profile && profile.stats) || { wins: 0, losses: 0, frames: 0 }
     });
     if (profile) {
-      ['displayName', 'avatar', 'cue', 'felt', 'title', 'vibe'].forEach((key) => {
+      ['displayName', 'avatar', 'cue', 'felt', 'tableShape', 'title', 'vibe'].forEach((key) => {
         if (profile[key] !== undefined) account[key] = profile[key];
       });
     }
@@ -665,7 +669,7 @@ const Auth = (() => {
         Object.keys(fields).forEach((key) => {
           if (key === 'supporter' || key === 'supporterTier' || key === 'stats') return;
           if (key === 'unlocks' && fields.unlocks && typeof fields.unlocks === 'object') {
-            ['cues', 'felts', 'balls', 'mascots', 'titles'].forEach((category) => {
+            ['cues', 'felts', 'balls', 'mascots', 'tables', 'titles'].forEach((category) => {
               if (Array.isArray(fields.unlocks[category])) {
                 cloudPatch['unlocks/' + category] = fields.unlocks[category];
               }

@@ -4544,6 +4544,9 @@ h1 {
   color: #f5f7f6;
   text-align: center;
 }
+.store-rarity-rare { border-color: rgba(91,188,255,.32); background: linear-gradient(150deg, rgba(33,89,133,.25), rgba(255,255,255,.025)); }
+.store-rarity-epic { border-color: rgba(177,115,255,.4); background: linear-gradient(150deg, rgba(104,48,147,.28), rgba(255,255,255,.025)); }
+.store-rarity-mythic { border-color: rgba(245,200,66,.58); background: radial-gradient(ellipse at 50% 12%, rgba(181,101,255,.18), transparent 55%), linear-gradient(150deg, rgba(101,58,125,.3), rgba(255,255,255,.025)); }
 .store-card.is-equipped { border-color: var(--accent); box-shadow: 0 0 16px rgba(0,240,168,.2); }
 .store-card-art {
   position: relative;
@@ -4557,6 +4560,17 @@ h1 {
   background: radial-gradient(circle, rgba(0,240,168,.12), rgba(255,255,255,.025));
 }
 .store-card-art svg { display: block; width: 100%; height: 100%; }
+.store-rarity-rare .store-card-art { border-color: rgba(91,188,255,.55); box-shadow: 0 0 12px rgba(91,188,255,.18); }
+.store-rarity-epic .store-card-art { border-color: rgba(177,115,255,.65); box-shadow: 0 0 14px rgba(177,115,255,.24); }
+.store-rarity-mythic .store-card-art { border-color: rgba(245,200,66,.78); box-shadow: 0 0 18px rgba(181,101,255,.32), inset 0 0 14px rgba(245,200,66,.12); animation: store-mythic-glow 2.8s ease-in-out infinite alternate; }
+@keyframes store-mythic-glow { to { box-shadow: 0 0 23px rgba(181,101,255,.46), inset 0 0 17px rgba(245,200,66,.2); } }
+.store-rarity-badge { padding: 2px 7px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; color: var(--muted); font-size: .5rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
+.store-rarity-rare .store-rarity-badge { border-color: rgba(91,188,255,.4); color: #8ed3ff; }
+.store-rarity-epic .store-rarity-badge { border-color: rgba(177,115,255,.46); color: #d3a9ff; }
+.store-rarity-mythic .store-rarity-badge { border-color: rgba(245,200,66,.5); color: #f5d477; background: rgba(245,200,66,.08); }
+@media (prefers-reduced-motion: reduce) {
+  .store-rarity-mythic .store-card-art { animation: none; }
+}
 .store-lock {
   position: absolute;
   right: -4px;
@@ -4600,6 +4614,7 @@ h1 {
 }
 .store-custom-title[hidden] { display: none; }
 .store-custom-title > div { display: flex; gap: 8px; }
+.store-custom-title > p { min-height: 1.4em; margin: 0; color: var(--accent); font-size: .62rem; }
 .store-custom-title input {
   min-width: 0;
   flex: 1;
@@ -5850,15 +5865,13 @@ h1 {
 }
 .phone-setting-danger-btn:hover { background: rgba(255,59,48,0.18); }
 
-/* ── DiceBear avatar wrapper ───────────────────────────────────── */
-.dicebear-wrap img {
-  image-rendering: pixelated;
-}
+/* ── Mascot avatar artwork ─────────────────────────────────────── */
 .mascot-art {
   width: 100%;
   height: 100%;
   display: block;
 }
+.mascot-art svg { width: 100%; height: 100%; display: block; }
 
 /* ── SVG icon base ─────────────────────────────────────────────── */
 .fi {

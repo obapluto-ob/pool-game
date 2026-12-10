@@ -5,10 +5,11 @@
     felts: ['green', 'blue', 'burgundy', 'slate', 'sand'],
     balls: [],
     mascots: ['marlow', 'ivy', 'rook', 'pip'],
+    tables: ['classic'],
     titles: [],
     tipTier: 0
   };
-  var CATEGORIES = ['cues', 'felts', 'balls', 'mascots', 'titles'];
+  var CATEGORIES = ['cues', 'felts', 'balls', 'mascots', 'tables', 'titles'];
   var CATALOG = [
     { id: 'wood', name: 'Wood', category: 'cues', icon: '🪵', price: 0 },
     { id: 'carbon', name: 'Carbon', category: 'cues', icon: '◈', price: 0 },
@@ -45,6 +46,11 @@
     { id: 'knox', name: 'Knox', category: 'mascots', icon: '🐻', price: 500 },
     { id: 'lena', name: 'Lena', category: 'mascots', price: 1500, legacyTier: 2, icon: '🦉' },
     { id: 'dex', name: 'Dex', category: 'mascots', price: 3000, legacyTier: 3, icon: '🦝' },
+    { id: 'classic', name: 'Classic table', category: 'tables', icon: '▰', price: 0 },
+    { id: 'octagon-table', name: 'Octagon', category: 'tables', icon: '⬡', price: 2400 },
+    { id: 'hexagon-table', name: 'Hexagon', category: 'tables', icon: '⬢', price: 2000 },
+    { id: 'v-table', name: 'Vanguard', category: 'tables', icon: '▽', price: 2800 },
+    { id: 'l-table', name: 'Corner Run', category: 'tables', icon: '⌞', price: 3000 },
     { id: 'grinder', name: 'The Grinder', category: 'titles', icon: '♧', price: 300, title: 'The Grinder' },
     { id: 'night-owl', name: 'Night Owl', category: 'titles', icon: '☾', price: 400, title: 'Night Owl' },
     { id: 'supporter', name: 'FELTORA Star', category: 'titles', icon: '⭐', price: 500, legacyTier: 1, title: 'FELTORA Star' },
@@ -58,6 +64,7 @@
     { id: 'felts', label: 'Felts' },
     { id: 'balls', label: 'Balls' },
     { id: 'mascots', label: 'Mascots' },
+    { id: 'tables', label: 'Tables' },
     { id: 'titles', label: 'Titles' }
   ];
   var currentTab = 'all';
@@ -102,8 +109,7 @@
   function save(fields) {
     var auth = window.FeltoraAuth;
     if (!auth || !auth.currentUser()) return false;
-    auth.update(fields);
-    return true;
+    return auth.update(fields) || false;
   }
 
   function isSupporter(profile) {
@@ -205,6 +211,7 @@
     if (item.category === 'felts') current = profile.felt || current;
     if (item.category === 'balls') current = profile.ballSkin || current;
     if (item.category === 'mascots') current = profile.avatar || current;
+    if (item.category === 'tables') current = profile.tableShape || current || 'classic';
     if (item.category === 'titles') current = profile.title || current;
     return current === item.id;
   }
@@ -274,30 +281,57 @@
 
   function renderTitleArt(item) {
     var title = item.name.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 3).toUpperCase();
+    var marks = {
+      grinder: '<path d="M50 23 56 34 68 29 66 42 79 46 69 55 77 66 63 67 60 81 50 72 40 81 37 67 23 66 31 55 21 46 34 42 32 29 44 34z" fill="#d2a84c" stroke="#f8dfa0" stroke-width="2"/><circle cx="50" cy="53" r="13" fill="#17211c" stroke="#f5d477" stroke-width="2"/><path d="M42 57 56 43m-9 17 10-10" stroke="#f4e3b2" stroke-width="3" stroke-linecap="round"/>',
+      'night-owl': '<path d="M68 28a25 25 0 1 0 4 41A21 21 0 0 1 68 28z" fill="#8ec9e8" stroke="#d7f0ff" stroke-width="2"/><circle cx="39" cy="53" r="9" fill="#d9e7f0"/><circle cx="40" cy="53" r="4" fill="#293249"/><path d="m48 52 8 4-8 4z" fill="#e1ae55"/><path d="M31 39 34 29 42 38m12 0 8-9 3 12" fill="#657eb2"/>',
+      supporter: '<path d="m50 25 8 17 19 3-14 13 3 19-16-9-17 9 4-19-14-13 19-3z" fill="#f3cf67" stroke="#fff1ba" stroke-width="2"/><circle cx="50" cy="53" r="10" fill="#785229"/><path d="m45 54 4 4 7-9" fill="none" stroke="#fff3c9" stroke-width="2.5"/>',
+      'flame-title': '<path d="M51 25q9 15 0 23 2-10-8-15 2 14-7 21-7 6-5 15 3 14 19 14 19 0 20-17 1-13-10-24 2 11-4 15 2-18-5-32z" fill="#fa7544" stroke="#ffc179" stroke-width="2"/><path d="M50 52q8 11 2 16 1-7-5-9 1 9-4 13-2 7 6 9 11 0 11-9 1-9-10-20z" fill="#ffe38b"/>',
+      'ghost-title': '<path d="M30 69V50q0-22 20-22t20 22v20l-8-5-7 8-6-8-7 8-5-8z" fill="#9bdbdc" stroke="#d9ffff" stroke-width="2"/><ellipse cx="42" cy="51" rx="4" ry="7" fill="#17272e"/><ellipse cx="58" cy="51" rx="4" ry="7" fill="#17272e"/><path d="M42 65q8 5 16 0" fill="none" stroke="#4b777f" stroke-width="2"/>',
+      'feltora-legend': '<path d="m27 43 12 7 5-18 7 14 8-14 4 18 11-7-3 27H30z" fill="#edc85b" stroke="#fff0b0" stroke-width="2"/><circle cx="50" cy="57" r="12" fill="#422c69" stroke="#f7db83" stroke-width="2"/><path d="m50 47 3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#fff0b0"/>'
+    };
+    var mark = marks[item.id] || '<path d="m50 28 8 16 18 3-13 12 3 18-16-9-16 9 3-18-13-12 18-3z" fill="#d2a84c"/>';
     return '<svg viewBox="0 0 100 100" focusable="false">'
-      + '<path d="M50 9 59 20l15-3 3 15 13 8-7 13 3 15-15 3-8 13-13-7-15 3-3-15-13-8 7-13-3-15 15-3z" fill="#a97a2e" stroke="#f0ce7a" stroke-width="2"/>'
-      + '<circle cx="50" cy="50" r="25" fill="#17211c" stroke="#f0ce7a" stroke-width="2"/>'
-      + '<text x="50" y="54" text-anchor="middle" fill="#f8e6b1" font-size="12" font-weight="800">' + title + '</text>'
-      + '<text x="50" y="67" text-anchor="middle" fill="#c6a960" font-size="5" letter-spacing="1.2">FELTORA</text></svg>';
+      + '<defs><radialGradient id="title-art-' + item.id + '" cx=".35" cy=".2" r=".9"><stop stop-color="#f8e7ae"/><stop offset=".35" stop-color="#ad7930"/><stop offset="1" stop-color="#302144"/></radialGradient></defs>'
+      + '<path d="M50 5 60 16 75 13 79 28 93 37 85 51 89 67 74 73 66 89 51 83 36 91 28 76 12 73 15 57 5 45 16 32 14 17 31 15z" fill="url(#title-art-' + item.id + ')" stroke="#f7da80" stroke-width="2"/>'
+      + '<circle cx="50" cy="52" r="38" fill="rgba(13,20,24,.82)" stroke="rgba(255,244,198,.65)" stroke-width="1.5"/>'
+      + mark
+      + '<text x="50" y="91" text-anchor="middle" fill="#fff0b0" font-size="7" font-weight="900" letter-spacing="1.2">' + title + '</text></svg>';
   }
 
   function renderMascotArt(item) {
-    var tones = {
-      marlow: '#1e7650', ivy: '#237b59', rook: '#176947', pip: '#27805a',
-      zara: '#8b3a6e', knox: '#2a4a8c', lena: '#c47a2a', dex: '#4f647d'
-    };
-    var tone = tones[item.id] || '#1e7650';
-    var initial = item.name.charAt(0).toUpperCase();
+    var art = {
+      marlow: '<path d="M25 42 21 17l23 16m31 9 4-25-23 16" fill="#287c56" stroke="#c3e6ba" stroke-width="3" stroke-linejoin="round"/><path d="M27 48q0-24 23-24t23 24l-5 25-18 12-18-12z" fill="#287c56" stroke="#c3e6ba" stroke-width="2"/><path d="m34 59 16-8 16 8-5 14-11 5-11-5z" fill="#d9c9a8"/><path d="m42 48 4 2m12-2-4 2" stroke="#f5f0d7" stroke-width="4" stroke-linecap="round"/><path d="m46 65 4-3 4 3-4 3z" fill="#17231c"/>',
+      ivy: '<path d="m25 45-5-27 24 16m31 11 5-27-24 16" fill="#b85b32" stroke="#ffd394" stroke-width="3" stroke-linejoin="round"/><path d="M28 49q0-23 22-23t22 23l-5 22-17 13-17-13z" fill="#d87942" stroke="#ffd394" stroke-width="2"/><path d="m34 61 16-9 16 9-7 12H41z" fill="#f3dfc5"/><path d="M40 48h7m7 0h7" stroke="#fff1d2" stroke-width="4" stroke-linecap="round"/><path d="M67 28q8-11 17-6-4 10-14 11" fill="#9fce72" stroke="#e9f4b4" stroke-width="2"/>',
+      rook: '<circle cx="32" cy="37" r="13" fill="#9b653a" stroke="#e5c28d" stroke-width="3"/><circle cx="68" cy="37" r="13" fill="#9b653a" stroke="#e5c28d" stroke-width="3"/><path d="M24 53q0-25 26-25t26 25l-5 21-21 11-21-11z" fill="#9b653a" stroke="#e5c28d" stroke-width="2"/><ellipse cx="50" cy="63" rx="18" ry="13" fill="#e1c49b"/><circle cx="41" cy="50" r="3" fill="#fff1ce"/><circle cx="59" cy="50" r="3" fill="#fff1ce"/><path d="m46 62 4-3 4 3-4 4z" fill="#302218"/><path d="m37 77 13-7 13 7-13 9z" fill="#485944" stroke="#d6c48c" stroke-width="2"/>',
+      pip: '<path d="M34 43 31 8q-1-8 7-3l14 28m13 10 5-34q1-8 8-2l8 35" fill="#dfd5ba" stroke="#f8c5c6" stroke-width="3" stroke-linejoin="round"/><path d="m38 20 9 17m19-8 10-17" stroke="#ec9da8" stroke-width="5" stroke-linecap="round"/><ellipse cx="51" cy="57" rx="27" ry="28" fill="#e8dcc5" stroke="#fff3dc" stroke-width="2"/><circle cx="42" cy="53" r="3" fill="#29302d"/><circle cx="60" cy="53" r="3" fill="#29302d"/><ellipse cx="51" cy="62" rx="5" ry="4" fill="#ed8a9b"/><path d="m43 70 8 5 8-5" fill="none" stroke="#785c58" stroke-width="2" stroke-linecap="round"/><path d="m76 70 5 5-5 5-5-5z" fill="#f4d36f"/>',
+      zara: '<path d="m25 48-8-30 28 16m30 14 8-30-28 16" fill="#9c3d74" stroke="#f1b6df" stroke-width="3" stroke-linejoin="round"/><path d="M28 50q0-23 22-23t22 23l-5 22-17 13-17-13z" fill="#b64c87" stroke="#f1b6df" stroke-width="2"/><path d="m34 61 16-8 16 8-7 12H41z" fill="#f5d9ec"/><path d="m39 49 6 2m16-2-6 2" stroke="#fff0fa" stroke-width="4" stroke-linecap="round"/><path d="m35 30 4-12 8 8 7-15 7 15 9-8 3 12" fill="#e8bf68" stroke="#fff0b7" stroke-width="2" stroke-linejoin="round"/><circle cx="50" cy="16" r="3" fill="#f8f2d5"/>',
+      knox: '<path d="M29 42 25 22l20 12m26 8 4-20-20 12" fill="#385a99" stroke="#c8d7f0" stroke-width="3"/><path d="M25 47q0-23 25-23t25 23l-5 27-20 12-20-12z" fill="#385a99" stroke="#c8d7f0" stroke-width="2"/><path d="m30 43 20-20 20 20-4 23H34z" fill="#283858" stroke="#a9c5e8" stroke-width="2"/><path d="M35 51h11m8 0h11" stroke="#8fe7ef" stroke-width="4" stroke-linecap="round"/><path d="m43 67 7-5 7 5-7 9z" fill="#d4b460" stroke="#fff0b7" stroke-width="2"/><path d="M50 23V13l8 7" fill="#f0c967" stroke="#fff0b7" stroke-width="2"/>',
+      lena: '<path d="m22 48 3-22 12 10m41 12-3-22-12 10" fill="#75549a" stroke="#dfcdf7" stroke-width="3" stroke-linejoin="round"/><path d="M25 49q0-23 25-23t25 23l-4 23-21 13-21-13z" fill="#75549a" stroke="#dfcdf7" stroke-width="2"/><circle cx="40" cy="52" r="12" fill="#f0dfb6"/><circle cx="60" cy="52" r="12" fill="#f0dfb6"/><circle cx="40" cy="52" r="5" fill="#342b48"/><circle cx="60" cy="52" r="5" fill="#342b48"/><path d="m47 59 3 5 3-5" fill="#e6ad58"/><path d="m26 68 13 5 11 12 11-12 13-5-6 17-18 6-18-6z" fill="#b98be0"/>',
+      dex: '<path d="M28 42 23 19l21 14m28 9 5-23-21 14" fill="#647b91" stroke="#c2d4df" stroke-width="3"/><path d="M26 48q0-24 24-24t24 24l-5 26-19 12-19-12z" fill="#647b91" stroke="#c2d4df" stroke-width="2"/><path d="M28 48q10-8 22-3 12-5 22 3l-5 13q-9-5-17 0-8-5-17 0z" fill="#26343d" stroke="#b6c8ce" stroke-width="2"/><circle cx="40" cy="51" r="3" fill="#f2d581"/><circle cx="60" cy="51" r="3" fill="#f2d581"/><ellipse cx="50" cy="66" rx="12" ry="8" fill="#d2c8b3"/><path d="m45 63 5 4 5-4m-12 10 7-2 7 2" fill="none" stroke="#303b40" stroke-width="2"/><path d="m70 77 8 4-7 6-7-4z" fill="#e3b969"/>'
+    }[item.id] || '<circle cx="50" cy="52" r="25" fill="#287c56"/>';
+    var id = 'mascot-glow-' + item.id;
     return '<svg viewBox="0 0 100 100" focusable="false">'
-      + '<circle cx="50" cy="50" r="47" fill="#101914" stroke="' + tone + '" stroke-width="4"/>'
-      + '<path d="M22 44 17 15l25 18m36 11 5-29-25 18" fill="' + tone + '" stroke="#d6dfc9" stroke-width="2" stroke-linejoin="round"/>'
-      + '<path d="M26 48q0-24 24-24t24 24l-4 25-20 12-20-12z" fill="' + tone + '" stroke="#d6dfc9" stroke-width="2"/>'
-      + '<path d="M35 61q15-13 30 0l-4 12-11 5-11-5z" fill="#e7dfc9"/>'
-      + '<circle cx="39" cy="49" r="3" fill="#f3e7c9"/><circle cx="61" cy="49" r="3" fill="#f3e7c9"/>'
-      + '<circle cx="40" cy="49" r="1.3" fill="#142019"/><circle cx="60" cy="49" r="1.3" fill="#142019"/>'
-      + '<circle cx="50" cy="63" r="2.5" fill="#142019"/>'
-      + '<circle cx="78" cy="78" r="13" fill="#d2ac61" stroke="#101914" stroke-width="2"/>'
-      + '<text x="78" y="83" text-anchor="middle" fill="#101914" font-size="14" font-weight="800">' + initial + '</text></svg>';
+      + '<defs><radialGradient id="' + id + '" cx="50%" cy="35%" r="65%"><stop stop-color="#293b38"/><stop offset="1" stop-color="#0b1114"/></radialGradient></defs>'
+      + '<circle cx="50" cy="50" r="47" fill="url(#' + id + ')" stroke="#d7b75d" stroke-width="2"/>'
+      + '<circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="1" stroke-dasharray="2 5"/>'
+      + art + '<path d="m17 26 2 4 4 1-4 2-2 4-1-4-4-2 4-1zM80 66l2 4 4 1-4 2-2 4-1-4-4-2 4-1z" fill="#f0d37a"/></svg>';
+  }
+
+  function renderTableArt(item) {
+    var shapes = {
+      classic: 'M15 25h70v50H15z',
+      'octagon-table': 'M31 13h38l18 18v38L69 87H31L13 69V31z',
+      'hexagon-table': 'M30 14h40l22 36-22 36H30L8 50z',
+      'v-table': 'M14 18h72l10 20-46 48L4 38z',
+      'l-table': 'M14 14h72v24H38v48H14z'
+    };
+    var path = shapes[item.id] || shapes.classic;
+    return '<svg viewBox="0 0 100 100" focusable="false">'
+      + '<path d="' + path + '" fill="#70492a" stroke="#e1bd75" stroke-width="4" stroke-linejoin="round"/>'
+      + '<path d="' + path + '" transform="translate(5 5) scale(.9)" fill="#1e6038" stroke="#7ea56d" stroke-width="2" stroke-linejoin="round"/>'
+      + '<circle cx="50" cy="50" r="5" fill="#e2bb67"/><circle cx="17" cy="20" r="4" fill="#101713"/>'
+      + '<circle cx="83" cy="20" r="4" fill="#101713"/><circle cx="17" cy="80" r="4" fill="#101713"/>'
+      + '<circle cx="83" cy="80" r="4" fill="#101713"/></svg>';
   }
 
   function renderItemArt(item) {
@@ -305,6 +339,7 @@
     if (item.category === 'felts') return renderFeltArt(item);
     if (item.category === 'balls') return renderBallArt(item);
     if (item.category === 'mascots') return renderMascotArt(item);
+    if (item.category === 'tables') return renderTableArt(item);
     return renderTitleArt(item);
   }
 
@@ -317,9 +352,18 @@
       felts: 'Change the table cloth color. Physics stay the same.',
       balls: 'A distinct ball finish with the same rules and physics.',
       mascots: 'Profile artwork for seats, messages, and results.',
+      tables: 'Arcade table geometry for bot matches. Online games stay standard and fair.',
       titles: 'A clubhouse title displayed on your profile.'
     };
     return descriptions[item.category] || '';
+  }
+
+  function itemRarity(item) {
+    var price = Number(item.price) || 0;
+    if (item.legacyTier >= 3 || price >= 3000) return 'mythic';
+    if (item.legacyTier >= 2 || price >= 1200) return 'epic';
+    if (item.legacyTier >= 1 || price >= 500) return 'rare';
+    return 'common';
   }
 
   function render() {
@@ -340,6 +384,7 @@
     grid.innerHTML = items.map(function(item) {
       var owned = owns(item, profile);
       var equippedNow = owned && equipped(item, profile);
+      var rarity = itemRarity(item);
       var action;
       if (!profile) action = '<button type="button" class="store-action" data-store-action="signin">Sign in to save</button>';
       else if (equippedNow) action = '<button type="button" class="store-action equipped" disabled>Equipped</button>';
@@ -352,9 +397,10 @@
         )
         + '</div>';
       else action = '<button type="button" class="store-action" data-store-action="signin">Sign in to buy</button>';
-      return '<article class="store-card' + (equippedNow ? ' is-equipped' : '') + '">'
+      return '<article class="store-card store-rarity-' + rarity + (equippedNow ? ' is-equipped' : '') + '">'
         + '<div class="store-card-art" aria-hidden="true">' + renderItemArt(item) + (owned ? '' : '<span class="store-lock">◆</span>') + '</div>'
         + '<strong>' + item.name + '</strong>'
+        + '<span class="store-rarity-badge">' + rarity + '</span>'
         + '<span class="store-card-description">' + itemDescription(item) + '</span>'
         + '<span class="store-card-price">' + itemPrice(item) + '</span>'
         + action + '</article>';
@@ -404,12 +450,14 @@
     if (item.category === 'felts') fields.felt = item.id;
     if (item.category === 'balls') fields.ballSkin = item.id;
     if (item.category === 'mascots') fields.avatar = item.id;
+    if (item.category === 'tables') fields.tableShape = item.id;
     if (item.category === 'titles') fields.title = item.title || item.name;
     save(fields);
     if (item.category === 'cues' && typeof window.setCueStyle === 'function') window.setCueStyle(item.id, true);
     if (item.category === 'felts' && typeof window.setFelt === 'function') window.setFelt(item.id, true);
     if (item.category === 'balls' && typeof window.setBallSkin === 'function') window.setBallSkin(item.id, true);
     if (item.category === 'mascots' && typeof window.setProfileAvatar === 'function') window.setProfileAvatar(item.id, true);
+    if (item.category === 'tables' && typeof window.setTableShape === 'function') window.setTableShape(item.id, true);
     if (item.category === 'titles') {
       var title = document.getElementById('profile-mascot-title');
       if (title) title.textContent = fields.title;
@@ -546,13 +594,24 @@
     var saveTitle = document.getElementById('store-custom-title-save');
     if (saveTitle) saveTitle.addEventListener('click', function() {
       var input = document.getElementById('store-custom-title-input');
+      var status = document.getElementById('store-custom-title-status');
       var profile = account();
       if (!input || !profile) return;
       var title = input.value.trim().slice(0, 20);
-      if (!title) return;
-      save({ customTitle: title, title: title });
-      var visible = document.getElementById('profile-mascot-title');
-      if (visible) visible.textContent = title;
+      if (!title) {
+        if (status) status.textContent = 'Enter a title before saving.';
+        return;
+      }
+      if (!save({ customTitle: title, title: title })) {
+        if (status) status.textContent = 'Title was not saved. Check your sign-in and browser storage.';
+        return;
+      }
+      if (typeof updateAvatarDisplays === 'function') updateAvatarDisplays();
+      else {
+        var visible = document.getElementById('profile-mascot-title');
+        if (visible) visible.textContent = title;
+      }
+      if (status) status.textContent = 'Title saved and equipped.';
       render();
     });
     render();

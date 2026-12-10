@@ -17,7 +17,9 @@ const TABLE_CENTER_Y = H / 2;
 const HEAD_STRING = L + (R - L) / 4;
 const FOOT_SPOT = L + (R - L) * 3 / 4;
 const GAME_MODES = Object.freeze({ eightBall: '8ball', nineBall: '9ball' });
-const POCKETS = [[L, T, 22], [450, T - 4, 20], [R, T, 22], [L, B, 22], [450, B + 4, 20], [R, B, 22]];
+let POCKETS = [[L, T, 22], [450, T - 4, 20], [R, T, 22], [L, B, 22], [450, B + 4, 20], [R, B, 22]];
+let TABLE_POLYGON = [[L, T], [R, T], [R, B], [L, B]];
+const TABLE_SHAPE_IDS = new Set(['classic', 'octagon-table', 'hexagon-table', 'v-table', 'l-table']);
 const BALL_BALL_RESTITUTION = 0.94;
 const CUSHION_RESTITUTION = 0.8;
 const ROLLING_DECELERATION = 0.14;
@@ -74,6 +76,8 @@ let remoteStateReceivedAt = 0;
 let remoteStateInterval = 1000 / 20;
 let view3d = false;
 let selectedFelt = 'green';
+let selectedTableShape = 'classic';
+let activeTableShape = 'classic';
 let selectedBallSkin = 'classic';
 let turnRemaining = TURN_DURATION;
 let strikePoint = { x: 0, y: 0 };
@@ -98,6 +102,115 @@ const recentPhysicalSounds = [];
 let lastImpactSoundAt = 0;
 let lastRollingSampleAt = 0;
 const audioSettings = { master: 0.75, music: 0.18, effects: 0.55 };
+
+function tableGeometry(shape = activeTableShape) {
+  const polygons = {
+    classic: [[L, T], [R, T], [R, B], [L, B]],
+    'octagon-table': [[L + 95, T], [R - 95, T], [R, T + 95], [R, B - 95], [R - 95, B], [L + 95, B], [L, B - 95], [L, T + 95]],
+    'hexagon-table': [[L + 140, T], [R - 140, T], [R, TABLE_CENTER_Y], [R - 140, B], [L + 140, B], [L, TABLE_CENTER_Y]],
+    'v-table': [[L, T], [R, T], [R, B - 90], [450, B], [L, B - 90]],
+    'l-table': [[L, T], [R, T], [R, T + 210], [L + 240, T + 210], [L + 240, B], [L, B]]
+  };
+  const polygon = polygons[TABLE_SHAPE_IDS.has(shape) ? shape : 'classic'];
+  let pockets;
+  if (shape === 'classic') {
+    pockets = [[L, T, 22], [450, T - 4, 20], [R, T, 22], [L, B, 22], [450, B + 4, 20], [R, B, 22]];
+  } else if (shape === 'octagon-table') {
+    pockets = polygon.map(([x, y]) => [x, y, 20]);
+  } else if (shape === 'hexagon-table' || shape === 'l-table') {
+    pockets = polygon.map(([x, y]) => [x, y, 21]);
+  } else {
+    pockets = [[L, T, 20], [450, T, 20], [R, T, 20], [R, B - 90, 20], [450, B, 22], [L, B - 90, 20]];
+  }
+  return { polygon, pockets };
+}
+
+function polygonArea(polygon) {
+  return polygon.reduce((area, point, index) => {
+    const next = polygon[(index + 1) % polygon.length];
+    return area + point[0] * next[1] - next[0] * point[1];
+  }, 0) / 2;
+}
+
+function pointInPolygon(x, y, polygon = TABLE_POLYGON) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function configureTableShape(shape) {
+  activeTableShape = TABLE_SHAPE_IDS.has(shape) ? shape : 'classic';
+  const geometry = tableGeometry();
+  TABLE_POLYGON = geometry.polygon;
+  POCKETS = geometry.pockets;
+}
+
+function tableContainsBall(x, y) {
+  if (!pointInPolygon(x, y)) return false;
+  for (let i = 0; i < TABLE_POLYGON.length; i++) {
+    const [x1, y1] = TABLE_POLYGON[i];
+    const [x2, y2] = TABLE_POLYGON[(i + 1) % TABLE_POLYGON.length];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lengthSquared = dx * dx + dy * dy;
+    const projection = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / lengthSquared));
+    if (Math.hypot(x - (x1 + projection * dx), y - (y1 + projection * dy)) < BR) return false;
+  }
+  return true;
+}
+
+function collideWithTable(ball) {
+  const ccw = polygonArea(TABLE_POLYGON) > 0;
+  for (let i = 0; i < TABLE_POLYGON.length; i++) {
+    const [x1, y1] = TABLE_POLYGON[i];
+    const [x2, y2] = TABLE_POLYGON[(i + 1) % TABLE_POLYGON.length];
+    const edgeX = x2 - x1;
+    const edgeY = y2 - y1;
+    const edgeLength = Math.hypot(edgeX, edgeY);
+    const inwardX = ccw ? -edgeY / edgeLength : edgeY / edgeLength;
+    const inwardY = ccw ? edgeX / edgeLength : -edgeX / edgeLength;
+    const projection = Math.max(0, Math.min(1, ((ball.x - x1) * edgeX + (ball.y - y1) * edgeY) / (edgeLength * edgeLength)));
+    const nearestX = x1 + projection * edgeX;
+    const nearestY = y1 + projection * edgeY;
+    const distance = Math.hypot(ball.x - nearestX, ball.y - nearestY);
+    const signedDistance = (ball.x - nearestX) * inwardX + (ball.y - nearestY) * inwardY;
+    if (distance >= BR || signedDistance >= BR) continue;
+    if (POCKETS.some(([x, y, radius]) => Math.hypot(ball.x - x, ball.y - y) < radius + BR)) continue;
+    if (firstHit !== null) {
+      railContactAfterFirstHit = true;
+      if (ball !== cue) ballsRailContactedAfterFirstHit.add(ball.n);
+    }
+    const normalSpeed = ball.vx * inwardX + ball.vy * inwardY;
+    if (Math.abs(normalSpeed) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(normalSpeed) / 11));
+    ball.x += inwardX * (BR - signedDistance);
+    ball.y += inwardY * (BR - signedDistance);
+    if (normalSpeed < 0) {
+      ball.vx -= (1 + CUSHION_RESTITUTION) * normalSpeed * inwardX;
+      ball.vy -= (1 + CUSHION_RESTITUTION) * normalSpeed * inwardY;
+    }
+    if (ball === cue) {
+      ball.vx += inwardY * shotSideSpin * 0.04;
+      ball.vy -= inwardX * shotSideSpin * 0.04;
+      shotSideSpin *= 0.75;
+    }
+  }
+}
+
+function tracePolygon(context, polygon) {
+  context.beginPath();
+  context.moveTo(polygon[0][0], polygon[0][1]);
+  for (let i = 1; i < polygon.length; i++) context.lineTo(polygon[i][0], polygon[i][1]);
+  context.closePath();
+}
+
+function insetPolygon(polygon, scale) {
+  const center = polygon.reduce((sum, point) => [sum[0] + point[0] / polygon.length, sum[1] + point[1] / polygon.length], [0, 0]);
+  return polygon.map(([x, y]) => [center[0] + (x - center[0]) * scale, center[1] + (y - center[1]) * scale]);
+}
 
 function grp(n) {
   if (n > 0 && n < 8) return 'solid';
@@ -213,6 +326,20 @@ function setBallSkin(skin, syncProfile = false) {
     window.FeltoraAuth.update({ ballSkin: selectedBallSkin });
   }
   try { localStorage.setItem('feltora-ball-skin', selectedBallSkin); } catch {}
+}
+
+function setTableShape(shape, syncProfile = false) {
+  if (!TABLE_SHAPE_IDS.has(shape)) return false;
+  if (syncProfile && window.FeltoraStore && !window.FeltoraStore.owns('tables', shape)) {
+    if (window.FeltoraPhone) window.FeltoraPhone.openApp('store');
+    return false;
+  }
+  selectedTableShape = shape;
+  if (syncProfile && window.FeltoraAuth && window.FeltoraAuth.currentUser()) {
+    window.FeltoraAuth.update({ tableShape: shape });
+  }
+  try { localStorage.setItem('feltora-table-shape', shape); } catch {}
+  return true;
 }
 
 function toggle3D() {
@@ -782,6 +909,7 @@ function ui() {
 function newGame(options = {}) {
   const { openGame = true, mode } = options;
   if (mode !== undefined) gameMode = normalizeGameMode(mode);
+  configureTableShape(botMode && !onlineMode ? selectedTableShape : 'classic');
   const modeSelector = document.getElementById('game-mode');
   if (modeSelector) modeSelector.value = gameMode;
   updateGameModeLabels();
@@ -789,6 +917,7 @@ function newGame(options = {}) {
   const rematchBtn = document.getElementById('rematch');
   if (rematchBtn) { rematchBtn.textContent = 'Rematch'; rematchBtn.disabled = false; }
   clearBotTimers();
+  const rackCenterY = activeTableShape === 'l-table' ? T + 100 : TABLE_CENTER_Y;
   balls = [{ n: 0, x: HEAD_STRING, y: TABLE_CENTER_Y, vx: 0, vy: 0, on: true }];
   cue = balls[0];
   // Shuffle only balls whose rack positions are not fixed by the selected ruleset.
@@ -832,7 +961,7 @@ function newGame(options = {}) {
   let si = 0;
   rowDef.forEach((count, i) => {
     for (let j = 0; j < count; j++) {
-      balls.push({ n: slots[si++], x: FOOT_SPOT + i * 17.7, y: TABLE_CENTER_Y + (j - (count - 1) / 2) * 20.4, vx: 0, vy: 0, on: true });
+      balls.push({ n: slots[si++], x: FOOT_SPOT + i * 17.7, y: rackCenterY + (j - (count - 1) / 2) * 20.4, vx: 0, vy: 0, on: true });
     }
   });
   state = 'aim';
@@ -989,58 +1118,7 @@ function physics() {
         }
       }
       if (!b.on) continue;
-      if (b.x < L + BR) {
-        if (firstHit !== null) {
-          railContactAfterFirstHit = true;
-          if (b !== cue) ballsRailContactedAfterFirstHit.add(b.n);
-        }
-        if (Math.abs(b.vx) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vx) / 11));
-        b.x = L + BR;
-        b.vx = Math.abs(b.vx) * CUSHION_RESTITUTION;
-        if (b === cue) {
-          b.vy -= shotSideSpin * 0.04;
-          shotSideSpin *= 0.75;
-        }
-      }
-      if (b.x > R - BR) {
-        if (firstHit !== null) {
-          railContactAfterFirstHit = true;
-          if (b !== cue) ballsRailContactedAfterFirstHit.add(b.n);
-        }
-        if (Math.abs(b.vx) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vx) / 11));
-        b.x = R - BR;
-        b.vx = -Math.abs(b.vx) * CUSHION_RESTITUTION;
-        if (b === cue) {
-          b.vy += shotSideSpin * 0.04;
-          shotSideSpin *= 0.75;
-        }
-      }
-      if (b.y < T + BR) {
-        if (firstHit !== null) {
-          railContactAfterFirstHit = true;
-          if (b !== cue) ballsRailContactedAfterFirstHit.add(b.n);
-        }
-        if (Math.abs(b.vy) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vy) / 11));
-        b.y = T + BR;
-        b.vy = Math.abs(b.vy) * CUSHION_RESTITUTION;
-        if (b === cue) {
-          b.vx += shotSideSpin * 0.04;
-          shotSideSpin *= 0.75;
-        }
-      }
-      if (b.y > B - BR) {
-        if (firstHit !== null) {
-          railContactAfterFirstHit = true;
-          if (b !== cue) ballsRailContactedAfterFirstHit.add(b.n);
-        }
-        if (Math.abs(b.vy) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vy) / 11));
-        b.y = B - BR;
-        b.vy = -Math.abs(b.vy) * CUSHION_RESTITUTION;
-        if (b === cue) {
-          b.vx -= shotSideSpin * 0.04;
-          shotSideSpin *= 0.75;
-        }
-      }
+      collideWithTable(b);
     }
   }
   for (const b of balls) {
@@ -1438,9 +1516,20 @@ function ray() {
       hit = b;
     }
   }
-  const tx = dx > 0 ? (R - BR - cue.x) / dx : dx < 0 ? (L + BR - cue.x) / dx : 1e9;
-  const ty = dy > 0 ? (B - BR - cue.y) / dy : dy < 0 ? (T + BR - cue.y) / dy : 1e9;
-  const tw = Math.min(tx, ty);
+  let tw = 1e9;
+  for (let i = 0; i < TABLE_POLYGON.length; i++) {
+    const [x1, y1] = TABLE_POLYGON[i];
+    const [x2, y2] = TABLE_POLYGON[(i + 1) % TABLE_POLYGON.length];
+    const edgeX = x2 - x1;
+    const edgeY = y2 - y1;
+    const denominator = dx * edgeY - dy * edgeX;
+    if (Math.abs(denominator) < 1e-8) continue;
+    const offsetX = x1 - cue.x;
+    const offsetY = y1 - cue.y;
+    const distance = (offsetX * edgeY - offsetY * edgeX) / denominator;
+    const edgePosition = (offsetX * dy - offsetY * dx) / denominator;
+    if (distance > 0 && edgePosition >= 0 && edgePosition <= 1) tw = Math.min(tw, distance - BR);
+  }
   if (tw < t) {
     t = tw;
     hit = null;
@@ -1581,6 +1670,10 @@ function draw() {
     g.scale(gameZoom, gameZoom);
   }
   const color = (name) => tableColors[name];
+  const cushionPolygon = activeTableShape === 'classic'
+    ? [[36, 36], [864, 36], [864, 464], [36, 464]]
+    : insetPolygon(TABLE_POLYGON, 1.04);
+  const feltPolygon = activeTableShape === 'classic' ? TABLE_POLYGON : insetPolygon(TABLE_POLYGON, .94);
 
   g.save();
   g.shadowColor = 'rgba(0,0,0,.48)';
@@ -1593,16 +1686,24 @@ function draw() {
   wood.addColorStop(.82, color('--wood-lower'));
   wood.addColorStop(1, color('--wood-shadow'));
   g.fillStyle = wood;
-  g.beginPath();
-  g.roundRect(8, 8, W - 16, H - 16, 26);
+  if (activeTableShape === 'classic') {
+    g.beginPath();
+    g.roundRect(8, 8, W - 16, H - 16, 26);
+  } else {
+    tracePolygon(g, insetPolygon(TABLE_POLYGON, 1.12));
+  }
   g.fill();
   g.restore();
 
   g.strokeStyle = color('--accent-2');
   g.globalAlpha = document.documentElement.dataset.theme === 'light' ? .8 : .62;
   g.lineWidth = 2;
-  g.beginPath();
-  g.roundRect(16, 16, W - 32, H - 32, 21);
+  if (activeTableShape === 'classic') {
+    g.beginPath();
+    g.roundRect(16, 16, W - 32, H - 32, 21);
+  } else {
+    tracePolygon(g, insetPolygon(TABLE_POLYGON, 1.09));
+  }
   g.stroke();
   g.globalAlpha = 1;
 
@@ -1611,47 +1712,54 @@ function draw() {
   cushion.addColorStop(.5, color('--cushion-center'));
   cushion.addColorStop(1, color('--cushion-bottom'));
   g.fillStyle = cushion;
-  g.fillRect(36, 36, W - 72, H - 72);
+  tracePolygon(g, cushionPolygon);
+  g.fill();
 
   const felt = g.createLinearGradient(0, T, 0, B);
   felt.addColorStop(0, color('--felt-top'));
   felt.addColorStop(.45, color('--felt-center'));
   felt.addColorStop(1, color('--felt-bottom'));
   g.fillStyle = felt;
-  g.fillRect(L, T, R - L, B - T);
+  tracePolygon(g, feltPolygon);
+  g.fill();
 
   const sheen = g.createRadialGradient(445, 205, 20, 450, 250, 520);
   sheen.addColorStop(0, 'rgba(124,219,154,.09)');
   sheen.addColorStop(1, 'rgba(0,0,0,.16)');
   g.fillStyle = sheen;
-  g.fillRect(L, T, R - L, B - T);
+  tracePolygon(g, feltPolygon);
+  g.fill();
 
-  g.strokeStyle = color('--accent-2');
-  g.globalAlpha = document.documentElement.dataset.theme === 'light' ? .23 : .2;
-  g.lineWidth = 1.5;
-  g.beginPath();
-  g.moveTo(HEAD_STRING, T);
-  g.lineTo(HEAD_STRING, B);
-  g.stroke();
-  g.globalAlpha = 1;
+  if (activeTableShape === 'classic') {
+    g.strokeStyle = color('--accent-2');
+    g.globalAlpha = document.documentElement.dataset.theme === 'light' ? .23 : .2;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(HEAD_STRING, T);
+    g.lineTo(HEAD_STRING, B);
+    g.stroke();
+    g.globalAlpha = 1;
+  }
 
   g.fillStyle = color('--accent-3');
   g.globalAlpha = document.documentElement.dataset.theme === 'light' ? .82 : .62;
-  for (const x of [150, 250, 350, 550, 650, 750]) {
-    for (const y of [42, 458]) {
-      g.beginPath();
-      g.arc(x, y, 2, 0, Math.PI * 2);
-      g.fill();
+  if (activeTableShape === 'classic') {
+    for (const x of [150, 250, 350, 550, 650, 750]) {
+      for (const y of [42, 458]) {
+        g.beginPath();
+        g.arc(x, y, 2, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    for (const y of [150, 250, 350]) {
+      for (const x of [42, 858]) {
+        g.beginPath();
+        g.arc(x, y, 2, 0, Math.PI * 2);
+        g.fill();
+      }
     }
   }
-  for (const y of [150, 250, 350]) {
-    for (const x of [42, 858]) {
-      g.beginPath();
-      g.arc(x, y, 2, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.globalAlpha = 1;
-  }
+  g.globalAlpha = 1;
 
   const localTurn = onlineMode ? (onlineRole === 'host' ? 0 : 1) : turn;
   const localAimActive = state === 'aim' && (!onlineMode || turn === localTurn);
@@ -1848,7 +1956,7 @@ function draw() {
 }
 
 function valid(x, y) {
-  if (x < L + BR || x > R - BR || y < T + BR || y > B - BR) return false;
+  if (!tableContainsBall(x, y)) return false;
   return balls.every((b) => b === cue || !b.on || Math.hypot(b.x - x, b.y - y) >= 2 * BR);
 }
 
@@ -1933,11 +2041,11 @@ function track(e) {
   } else if (state === 'place') {
     if (placePointerId !== null && e.pointerId !== placePointerId) return;
     ptr = pos(e);
-    ptr.x = Math.max(L + BR, Math.min(R - BR, ptr.x));
-    ptr.y = Math.max(T + BR, Math.min(B - BR, ptr.y));
-    cue.x = ptr.x;
-    cue.y = ptr.y;
-    cue.on = true;
+    if (valid(ptr.x, ptr.y)) {
+      cue.x = ptr.x;
+      cue.y = ptr.y;
+      cue.on = true;
+    }
   }
 }
 
@@ -2917,6 +3025,7 @@ function loadPreferences() {
     const savedCue = localStorage.getItem('feltora-cue') || 'wood';
     setCueStyle(savedCue);
     setBallSkin(localStorage.getItem('feltora-ball-skin') || 'classic');
+    setTableShape(localStorage.getItem('feltora-table-shape') || 'classic');
   } catch (error) {
     console.warn('Saved preferences could not be loaded.', error);
   }
@@ -3159,6 +3268,7 @@ function applyAccountToLobby(username) {
   setCueStyle(acc.cue || 'wood');
   setFelt(acc.felt || 'green');
   setBallSkin(acc.ballSkin || 'classic');
+  setTableShape(acc.tableShape || (acc.equipped && acc.equipped.tables) || 'classic');
   updateProgressionDisplay(acc);
 }
 
@@ -3174,6 +3284,7 @@ function applyGuestProfile() {
   setCueStyle('wood');
   setFelt('green');
   setBallSkin('classic');
+  setTableShape('classic');
   updateProgressionDisplay(null);
 }
 
@@ -3530,6 +3641,7 @@ window.FeltoraGame = Object.assign(window.FeltoraGame || {}, {
   createResultCard: createResultCard,
   playMessageNotification: () => requestSound('notification')
 });
+window.setTableShape = setTableShape;
 
 // ── Tutorial system ──────────────────────────────────────────
 const TUTORIAL_STEPS = [

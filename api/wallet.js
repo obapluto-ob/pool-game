@@ -8,7 +8,7 @@ const CREDIT_RATE = 10;
 const MIN_TOP_UP_KES = 100;
 const MAX_TOP_UP_KES = 100000;
 const MAX_TRANSFER_CREDITS = 1000000;
-const CATEGORIES = ['cues', 'felts', 'balls', 'mascots', 'titles'];
+const CATEGORIES = ['cues', 'felts', 'balls', 'mascots', 'tables', 'titles'];
 const STORE_PRICES = Object.freeze({
   neon: { category: 'cues', credits: 800, name: 'Neon' },
   obsidian: { category: 'cues', credits: 1200, name: 'Obsidian' },
@@ -31,6 +31,10 @@ const STORE_PRICES = Object.freeze({
   'chrome-balls': { category: 'balls', credits: 1500, name: 'Chrome balls' },
   lena: { category: 'mascots', credits: 1500, name: 'Lena' },
   dex: { category: 'mascots', credits: 3000, name: 'Dex' },
+  'octagon-table': { category: 'tables', credits: 2400, name: 'Octagon' },
+  'hexagon-table': { category: 'tables', credits: 2000, name: 'Hexagon' },
+  'v-table': { category: 'tables', credits: 2800, name: 'Vanguard' },
+  'l-table': { category: 'tables', credits: 3000, name: 'Corner Run' },
   supporter: { category: 'titles', credits: 500, name: 'FELTORA Star' },
   'flame-title': { category: 'titles', credits: 1500, name: 'Flame' },
   'ghost-title': { category: 'titles', credits: 3000, name: 'Ghost Tier' },

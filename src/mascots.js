@@ -88,37 +88,31 @@
     return characters[key] ? { id: key, ...characters[key] } : { id: 'marlow', ...characters.marlow };
   }
 
-  // DiceBear pixel-art avatars — free, no API key, unique per character seed
-  // Each character gets a fixed seed so they always look the same
-  var DICEBEAR_SEEDS = {
-    marlow: 'feltora-marlow-host',
-    ivy:    'feltora-ivy-tactician',
-    rook:   'feltora-rook-veteran',
-    pip:    'feltora-pip-trickshot',
-    zara:   'feltora-zara-hustler',
-    knox:   'feltora-knox-enforcer',
-    lena:   'feltora-lena-sharpshooter',
-    dex:    'feltora-dex-wildcard'
-  };
-
-  // Returns an <img> tag with DiceBear pixel-art avatar
-  // Falls back to initials SVG if image fails to load
-  function render(id) {
-    const character = resolve(id);
-    const seed = DICEBEAR_SEEDS[character.id] || ('feltora-' + character.id);
-    const url = `https://api.dicebear.com/7.x/pixel-art/svg?seed=${encodeURIComponent(seed)}&backgroundColor=0a1a12,0d2218,111f17&radius=50`;
-    const fallbackColor = character.tone || '#1e7650';
-    const initial = character.name ? character.name[0].toUpperCase() : '?';
-    return `<span class="mascot-art dicebear-wrap" data-id="${character.id}" style="display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;overflow:hidden;background:${fallbackColor};">`
-      + `<img src="${url}" alt="${character.name}" style="width:100%;height:100%;display:block;" loading="lazy" onerror="this.style.display='none';this.parentNode.setAttribute('data-fallback','${initial}');this.parentNode.style.fontSize='1.4em';this.parentNode.style.fontWeight='800';this.parentNode.style.color='#f1d98c';this.parentNode.textContent='${initial}';">`
-      + `</span>`;
+  function avatarSvg(character) {
+    const fillEyes = character.id === 'ivy' || character.id === 'lena';
+    const initial = character.name.charAt(0).toUpperCase();
+    const gradientId = `mascot-bg-${character.id}`;
+    return `<svg viewBox="0 0 100 100" role="img" aria-label="${character.name}" focusable="false">`
+      + `<defs><radialGradient id="${gradientId}" cx=".35" cy=".2" r=".9"><stop stop-color="#293b38"/><stop offset="1" stop-color="#0b1114"/></radialGradient></defs>`
+      + `<circle cx="50" cy="50" r="48" fill="url(#${gradientId})" stroke="#d7b75d" stroke-width="2"/>`
+      + `<g fill="${character.tone}" stroke="#d6dfc9" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">${character.ears}</g>`
+      + `<g fill="#b46b6d" stroke="#e8c1ad" stroke-width="1.5" stroke-linejoin="round">${character.innerEars}</g>`
+      + `<g fill="${character.tone}" stroke="#d6dfc9" stroke-width="2.4" stroke-linejoin="round">${character.head}</g>`
+      + `<g fill="#e7dfc9" stroke="#c6b99f" stroke-width="1.2" stroke-linejoin="round">${character.muzzle}</g>`
+      + `<g fill="${fillEyes ? '#f3e7c9' : 'none'}" stroke="#f3e7c9" stroke-width="2.2" stroke-linecap="round">${character.eyes}</g>`
+      + `<g fill="#142019">${character.pupils}</g>`
+      + `<circle cx="79" cy="79" r="12" fill="#d2ac61" stroke="#101914" stroke-width="2"/>`
+      + `<text x="79" y="83.5" text-anchor="middle" fill="#101914" font-size="12" font-weight="800">${initial}</text></svg>`;
   }
 
-  // For places that need a raw URL (e.g. <img src=...>)
+  function render(id) {
+    const character = resolve(id);
+    return `<span class="mascot-art" data-id="${character.id}">${avatarSvg(character)}</span>`;
+  }
+
   function avatarUrl(id) {
     const character = resolve(id);
-    const seed = DICEBEAR_SEEDS[character.id] || ('feltora-' + character.id);
-    return `https://api.dicebear.com/7.x/pixel-art/svg?seed=${encodeURIComponent(seed)}&backgroundColor=0a1a12,0d2218,111f17&radius=50`;
+    return `data:image/svg+xml,${encodeURIComponent(avatarSvg(character))}`;
   }
 
   window.FeltoraMascots = Object.freeze({

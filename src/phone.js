@@ -197,20 +197,14 @@
   }
 
   function updateRadioUI(statusMessage) {
-    ['radio-now-playing', 'music-now-playing'].forEach(function(id) {
-      var nowPlaying = document.getElementById(id);
-      if (nowPlaying) nowPlaying.textContent = currentStation ? currentStation.name : 'Choose a station';
-    });
-    ['radio-play-btn', 'music-play-btn'].forEach(function(id) {
-      var button = document.getElementById(id);
-      if (button) button.innerHTML = renderPhoneIcon(radioPlaying ? 'stop' : 'play', 14)
-        + (radioPlaying ? ' Stop' : (id === 'radio-play-btn' ? ' Play' : ' Play station'));
-    });
+    var nowPlaying = document.getElementById('radio-now-playing');
+    if (nowPlaying) nowPlaying.textContent = currentStation ? currentStation.name : 'Choose a station';
+    var playBtn = document.getElementById('radio-play-btn');
+    if (playBtn) playBtn.innerHTML = renderPhoneIcon(radioPlaying ? 'stop' : 'play', 14)
+      + (radioPlaying ? ' Stop' : ' Play');
     if (statusMessage) {
-      ['radio-status', 'music-status'].forEach(function(id) {
-        var status = document.getElementById(id);
-        if (status) status.textContent = statusMessage;
-      });
+      var status = document.getElementById('radio-status');
+      if (status) status.textContent = statusMessage;
     }
     document.querySelectorAll('.radio-station-btn').forEach(function(btn) {
       btn.classList.toggle('active', !!(radioPlaying && currentStation && btn.dataset.name === currentStation.name));
@@ -3140,7 +3134,16 @@
     if (!searchInput || !searchBtn) return;
     var tracks = [], currentIdx = 0, audio = null, rafSeek = null;
     function fmtTime(s) { var m = Math.floor(s/60); return m+':'+(Math.floor(s%60)<10?'0':'')+Math.floor(s%60); }
-    function setStatus(msg) { if (statusMsg) { statusMsg.textContent = msg; statusMsg.hidden = !msg; } }
+    function setStatus(msg) {
+      if (!statusMsg) return;
+      statusMsg.textContent = msg;
+      statusMsg.hidden = false;
+    }
+    function clearStatus() {
+      if (!statusMsg) return;
+      statusMsg.textContent = '';
+      statusMsg.hidden = true;
+    }
     function stopAudio() { if (audio) { audio.pause(); audio.src=''; audio=null; } cancelAnimationFrame(rafSeek); }
     function updateSeek() {
       if (!audio) return;
@@ -3160,36 +3163,56 @@
       if (playerCard) playerCard.hidden = false;
       if (resultsEl) resultsEl.querySelectorAll('.music-result-row').forEach(function(r,i){ r.classList.toggle('active', i===idx); });
       audio = new Audio(t.previewUrl);
+      audio.crossOrigin = 'anonymous';
       audio.addEventListener('ended', function() {
         if (playPauseBtn) playPauseBtn.textContent = '\u25b6';
         cancelAnimationFrame(rafSeek);
-        if (currentIdx < tracks.length-1) loadTrack(currentIdx+1);
+        if (currentIdx < tracks.length - 1) loadTrack(currentIdx + 1);
       });
+      audio.addEventListener('error', function() {
+        setStatus('Preview could not load. Try another track.');
+        if (playPauseBtn) playPauseBtn.textContent = '\u25b6';
+      });
+      setStatus('Loading preview\u2026');
       audio.play().then(function() {
+        clearStatus();
         if (playPauseBtn) playPauseBtn.textContent = '\u23f8';
         updateSeek();
-      }).catch(function() { setStatus('Preview unavailable for this track.'); });
+      }).catch(function(err) {
+        setStatus('Tap the play button to start (browser requires a tap first).');
+        if (playPauseBtn) playPauseBtn.textContent = '\u25b6';
+      });
     }
     function doSearch() {
       var q = searchInput.value.trim(); if (!q) return;
-      setStatus('Searching\u2026');
-      if (resultsEl) resultsEl.innerHTML = '';
+      setStatus('Searching for "' + q + '"\u2026');
+      if (resultsEl) resultsEl.innerHTML = '<div class="music-loading">\u23f3 Loading\u2026</div>';
       if (playerCard) playerCard.hidden = true;
       stopAudio();
-      fetch('https://itunes.apple.com/search?term='+encodeURIComponent(q)+'&media=music&limit=20&entity=song')
-        .then(function(r){ return r.json(); })
+      fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&media=music&limit=20&entity=song&country=KE')
+        .then(function(r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
         .then(function(data) {
-          tracks = (data.results||[]).filter(function(t){ return t.previewUrl; });
-          if (!tracks.length) { setStatus('No previews found. Try another search.'); return; }
-          setStatus('');
-          resultsEl.innerHTML = tracks.map(function(t,i) {
-            return '<button class="music-result-row" data-idx="'+i+'">'
-              +'<img class="music-result-art" src="'+escapePhoneHtml(t.artworkUrl60||t.artworkUrl100)+'" alt="" loading="lazy">'
-              +'<div class="music-result-info"><strong>'+escapePhoneHtml(t.trackName)+'</strong><span>'+escapePhoneHtml(t.artistName)+'</span></div>'
-              +'<span class="music-result-play">\u25b6</span></button>';
+          tracks = (data.results || []).filter(function(t) { return t.previewUrl; });
+          if (resultsEl) resultsEl.innerHTML = '';
+          if (!tracks.length) {
+            setStatus('No results with previews for "' + q + '". Try another search.');
+            return;
+          }
+          clearStatus();
+          resultsEl.innerHTML = tracks.map(function(t, i) {
+            return '<button class="music-result-row" data-idx="' + i + '">'
+              + '<img class="music-result-art" src="' + escapePhoneHtml(t.artworkUrl60 || t.artworkUrl100) + '" alt="" loading="lazy">'
+              + '<div class="music-result-info"><strong>' + escapePhoneHtml(t.trackName) + '</strong><span>' + escapePhoneHtml(t.artistName) + '</span></div>'
+              + '<span class="music-result-play">\u25b6</span></button>';
           }).join('');
         })
-        .catch(function(){ setStatus('Search failed. Check your connection.'); });
+        .catch(function(err) {
+          if (resultsEl) resultsEl.innerHTML = '';
+          setStatus('Search failed: ' + (err.message || 'check your connection and try again.'));
+        });
     }
     searchBtn.addEventListener('click', doSearch);
     searchInput.addEventListener('keydown', function(e){ if(e.key==='Enter') doSearch(); });
@@ -3226,27 +3249,39 @@
       loading=true; nextBtn.disabled=true; nextBtn.textContent='Loading\u2026';
       if (feedbackEl) feedbackEl.hidden=true;
       answersEl.innerHTML=''; questionEl.textContent='Loading question\u2026';
-      fetch('https://opentdb.com/api.php?amount=1&type=multiple&category='+currentCat)
-        .then(function(r){ return r.json(); })
+      fetch('https://opentdb.com/api.php?amount=1&type=multiple&category=' + currentCat)
+        .then(function(r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
         .then(function(data) {
-          loading=false; nextBtn.disabled=false; nextBtn.textContent='Next Question';
-          var q=data.results&&data.results[0];
-          if (!q) { questionEl.textContent='Could not load. Try again.'; return; }
-          questionEl.textContent=htmlDecode(q.question);
-          var answers=shuffle([q.correct_answer].concat(q.incorrect_answers));
-          answersEl.innerHTML=answers.map(function(a) {
-            return '<button class="trivia-answer-btn" data-correct="'+(a===q.correct_answer?'1':'0')+'">'+escapePhoneHtml(htmlDecode(a))+'</button>';
+          loading = false; nextBtn.disabled = false; nextBtn.textContent = 'Next Question';
+          // response_code 5 = rate limited, 1 = no results
+          if (data.response_code === 5) {
+            questionEl.textContent = 'Too many requests \u2014 wait a few seconds and try again.';
+            return;
+          }
+          var q = data.results && data.results[0];
+          if (!q) { questionEl.textContent = 'No question returned. Try a different category.'; return; }
+          questionEl.textContent = htmlDecode(q.question);
+          var answers = shuffle([q.correct_answer].concat(q.incorrect_answers));
+          answersEl.innerHTML = answers.map(function(a) {
+            return '<button class="trivia-answer-btn" data-correct="' + (a === q.correct_answer ? '1' : '0') + '">' + escapePhoneHtml(htmlDecode(a)) + '</button>';
           }).join('');
           answersEl.querySelectorAll('.trivia-answer-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
-              var ok=btn.dataset.correct==='1';
-              total++; if(ok) correct++; updateScore();
+              var ok = btn.dataset.correct === '1';
+              total++; if (ok) correct++; updateScore();
               answersEl.querySelectorAll('.trivia-answer-btn').forEach(function(b) {
-                b.disabled=true;
-                if(b.dataset.correct==='1') b.classList.add('trivia-correct');
-                else if(b===btn) b.classList.add('trivia-wrong');
+                b.disabled = true;
+                if (b.dataset.correct === '1') b.classList.add('trivia-correct');
+                else if (b === btn) b.classList.add('trivia-wrong');
               });
-              if (feedbackEl) { feedbackEl.textContent=ok?'\u2705 Correct!':'\u274c Wrong \u2014 correct answer highlighted.'; feedbackEl.className='trivia-feedback '+(ok?'correct':'wrong'); feedbackEl.hidden=false; }
+              if (feedbackEl) {
+                feedbackEl.textContent = ok ? '\u2705 Correct!' : '\u274c Wrong \u2014 correct answer highlighted.';
+                feedbackEl.className = 'trivia-feedback ' + (ok ? 'correct' : 'wrong');
+                feedbackEl.hidden = false;
+              }
             });
           });
         })

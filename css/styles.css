@@ -6810,3 +6810,6 @@ h1 {
 .incoming-call-name { font-size:.95rem; font-weight:700; color:#eef6f1; }
 .incoming-call-label { font-size:.7rem; color:rgba(255,255,255,0.45); }
 .incoming-call-actions { display:flex; gap:24px; margin-top:4px; }
+
+/* ── Music loading state ─────────────────────────────────────────── */
+.music-loading { text-align:center; color:rgba(255,255,255,0.4); font-size:.75rem; padding:20px 0; }

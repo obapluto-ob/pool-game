@@ -19,7 +19,7 @@ const FOOT_SPOT = L + (R - L) * 3 / 4;
 const GAME_MODES = Object.freeze({ eightBall: '8ball', nineBall: '9ball' });
 let POCKETS = [[L, T, 22], [450, T - 4, 20], [R, T, 22], [L, B, 22], [450, B + 4, 20], [R, B, 22]];
 let TABLE_POLYGON = [[L, T], [R, T], [R, B], [L, B]];
-const TABLE_SHAPE_IDS = new Set(['classic', 'octagon-table', 'hexagon-table', 'v-table', 'l-table']);
+const TABLE_SHAPE_IDS = new Set(['classic', 'octagon-table', 'hexagon-table', 'pentagon-table', 'v-table', 'l-table']);
 const BALL_BALL_RESTITUTION = 0.94;
 const CUSHION_RESTITUTION = 0.8;
 const ROLLING_DECELERATION = 0.14;
@@ -79,6 +79,12 @@ let view3d = false;
 let selectedFelt = 'green';
 let selectedTableShape = 'classic';
 let activeTableShape = 'classic';
+let onlineSelectedTableShape = 'classic';
+let onlineTableVoteActive = false;
+let onlineTableVoteDeadline = 0;
+let onlineTableVotes = [null, null];
+let onlineLocalTableVote = null;
+let onlineTableVoteTimer = null;
 let selectedBallSkin = 'classic';
 let turnRemaining = TURN_DURATION;
 let strikePoint = { x: 0, y: 0 };
@@ -117,6 +123,7 @@ function tableGeometry(shape = activeTableShape) {
     classic: [[L, T], [R, T], [R, B], [L, B]],
     'octagon-table': [[L + 95, T], [R - 95, T], [R, T + 95], [R, B - 95], [R - 95, B], [L + 95, B], [L, B - 95], [L, T + 95]],
     'hexagon-table': [[L + 140, T], [R - 140, T], [R, TABLE_CENTER_Y], [R - 140, B], [L + 140, B], [L, TABLE_CENTER_Y]],
+    'pentagon-table': [[L + 120, T], [R - 120, T], [R, B - 90], [TABLE_CENTER_Y, B], [L, B - 90]],
     'v-table': [[L, T], [R, T], [R, B - 90], [450, B], [L, B - 90]],
     'l-table': [[L, T], [R, T], [R, T + 210], [L + 240, T + 210], [L + 240, B], [L, B]]
   };
@@ -126,7 +133,7 @@ function tableGeometry(shape = activeTableShape) {
     pockets = [[L, T, 22], [450, T - 4, 20], [R, T, 22], [L, B, 22], [450, B + 4, 20], [R, B, 22]];
   } else if (shape === 'octagon-table') {
     pockets = polygon.map(([x, y]) => [x, y, 20]);
-  } else if (shape === 'hexagon-table' || shape === 'l-table') {
+  } else if (shape === 'hexagon-table' || shape === 'pentagon-table' || shape === 'l-table') {
     pockets = polygon.map(([x, y]) => [x, y, 21]);
   } else {
     pockets = [[L, T, 20], [450, T, 20], [R, T, 20], [R, B - 90, 20], [450, B, 22], [L, B - 90, 20]];
@@ -940,9 +947,12 @@ function ui() {
 }
 
 function newGame(options = {}) {
-  const { openGame = true, mode } = options;
+  const { openGame = true, mode, tableShape } = options;
   if (mode !== undefined) gameMode = normalizeGameMode(mode);
-  configureTableShape(botMode && !onlineMode ? selectedTableShape : 'classic');
+  const matchTableShape = onlineMode
+    ? (TABLE_SHAPE_IDS.has(tableShape) ? tableShape : 'classic')
+    : botMode ? selectedTableShape : 'classic';
+  configureTableShape(matchTableShape);
   const modeSelector = document.getElementById('game-mode');
   if (modeSelector) modeSelector.value = gameMode;
   updateGameModeLabels();
@@ -2306,6 +2316,7 @@ powerBox.addEventListener('pointercancel', (event) => {
 
 document.getElementById('back-to-lobby').addEventListener('click', () => {
   if (onlineMode) {
+    cancelOnlineTableVote();
     window.FeltoraOnline.destroy();
     onlineMode = false;
     restoreLocalOnlineIdentity();
@@ -2317,6 +2328,7 @@ document.getElementById('back-to-lobby').addEventListener('click', () => {
 });
 document.getElementById('results-lobby').addEventListener('click', () => {
   if (onlineMode) {
+    cancelOnlineTableVote();
     window.FeltoraOnline.destroy();
     onlineMode = false;
     restoreLocalOnlineIdentity();
@@ -2333,8 +2345,8 @@ document.getElementById('rematch').addEventListener('click', () => {
   if (onlineMode) {
     if (onlineRole === 'host') {
       // host initiates rematch — send signal then start
-      window.FeltoraOnline.send({ type: 'rematch', mode: gameMode });
-      newGame({ mode: gameMode });
+      window.FeltoraOnline.send({ type: 'rematch', mode: gameMode, tableShape: onlineSelectedTableShape });
+      newGame({ mode: gameMode, tableShape: onlineSelectedTableShape });
       sendOnlineState();
     } else {
       // guest requests rematch — send signal with name, wait for host to start
@@ -2747,6 +2759,141 @@ function stopSpotsPolling() {
   }
 }
 
+const ONLINE_VOTE_SHAPES = new Set(['classic', 'hexagon-table', 'pentagon-table']);
+const ONLINE_TABLE_VOTE_DURATION = 20000;
+
+function onlineTableName(shape) {
+  return shape === 'hexagon-table' ? 'Hexagon'
+    : shape === 'pentagon-table' ? 'Pentagon'
+      : 'Classic';
+}
+
+function renderOnlineTableVote(remainingMs = Math.max(0, onlineTableVoteDeadline - Date.now())) {
+  const panel = document.getElementById('online-table-vote');
+  if (!panel) return;
+  panel.hidden = !onlineTableVoteActive;
+  if (!onlineTableVoteActive) return;
+  const localVote = onlineRole === 'guest' ? onlineLocalTableVote : onlineTableVotes[0];
+  panel.querySelectorAll('[data-vote-table]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.voteTable === localVote));
+    button.disabled = !onlineTableVoteActive;
+  });
+  const status = document.getElementById('online-table-vote-status');
+  const counts = document.getElementById('online-table-vote-counts');
+  const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  if (status) status.textContent = `Match starts in ${seconds}s. Non-Classic tables need matching votes; otherwise it starts Classic.`;
+  if (counts) {
+    const voteText = (index) => onlineTableVotes[index] ? onlineTableName(onlineTableVotes[index]) : 'no vote';
+    counts.textContent = `Host: ${voteText(0)} · Guest: ${voteText(1)}`;
+  }
+}
+
+function sendOnlineTableVoteState() {
+  if (!onlineMode || onlineRole !== 'host' || !onlineTableVoteActive) return;
+  window.FeltoraOnline.send({
+    type: 'table-vote-state',
+    votes: [...onlineTableVotes],
+    remainingMs: Math.max(0, onlineTableVoteDeadline - Date.now())
+  });
+}
+
+function clearOnlineTableVote() {
+  onlineTableVoteActive = false;
+  if (onlineTableVoteTimer !== null) {
+    clearInterval(onlineTableVoteTimer);
+    onlineTableVoteTimer = null;
+  }
+  onlineTableVotes = [null, null];
+  onlineLocalTableVote = null;
+  renderOnlineTableVote();
+}
+
+function cancelOnlineTableVote(message) {
+  clearOnlineTableVote();
+  const note = document.querySelector('.room-note');
+  if (message && note) note.textContent = message;
+}
+
+function finishOnlineTableVote() {
+  if (!onlineTableVoteActive || onlineRole !== 'host') return;
+  const agreedBeforeTimeout = Date.now() < onlineTableVoteDeadline
+    && onlineTableVotes[0] !== null
+    && onlineTableVotes[0] === onlineTableVotes[1];
+  onlineSelectedTableShape = agreedBeforeTimeout ? onlineTableVotes[0] : 'classic';
+  const votes = [...onlineTableVotes];
+  const mode = gameMode;
+  clearOnlineTableVote();
+  window.FeltoraOnline.send({
+    type: 'table-vote-result',
+    mode,
+    tableShape: onlineSelectedTableShape,
+    votes
+  });
+  document.querySelector('.room-note').textContent =
+    `${onlineTableName(onlineSelectedTableShape)} table selected. Starting match…`;
+  startOnlineGame(mode);
+}
+
+function beginOnlineTableVote() {
+  clearOnlineTableVote();
+  onlineTableVotes = [null, null];
+  onlineLocalTableVote = null;
+  onlineTableVoteActive = true;
+  onlineTableVoteDeadline = Date.now() + ONLINE_TABLE_VOTE_DURATION;
+  renderOnlineTableVote();
+  window.FeltoraOnline.send({
+    type: 'table-vote-start',
+    durationMs: ONLINE_TABLE_VOTE_DURATION
+  });
+  sendOnlineTableVoteState();
+  onlineTableVoteTimer = setInterval(() => {
+    const remaining = onlineTableVoteDeadline - Date.now();
+    renderOnlineTableVote(remaining);
+    if (remaining <= 0) {
+      finishOnlineTableVote();
+      return;
+    }
+    sendOnlineTableVoteState();
+  }, 1000);
+  window.FeltoraOnline.onConnectionLost(() => {
+    if (onlineTableVoteActive) {
+      window.FeltoraOnline.send({ type: 'table-vote-cancel' });
+      cancelOnlineTableVote('Connection lost during table vote. Reconnect and create a new spot.');
+    }
+    showReconnectBanner(true);
+  });
+  window.FeltoraOnline.onConnectionRestored(() => {
+    showReconnectBanner(false);
+    if (onlineRole === 'host') {
+      if (onlineTableVoteActive) sendOnlineTableVoteState();
+      else if (document.getElementById('game-screen').classList.contains('active')) sendOnlineState();
+    }
+  });
+}
+
+function castOnlineTableVote(shape) {
+  if (!onlineTableVoteActive || !ONLINE_VOTE_SHAPES.has(shape)) return;
+  if (onlineRole === 'host') {
+    if (Date.now() >= onlineTableVoteDeadline) {
+      finishOnlineTableVote();
+      return;
+    }
+    onlineTableVotes[0] = shape;
+    renderOnlineTableVote();
+    sendOnlineTableVoteState();
+    if (onlineTableVotes[0] === onlineTableVotes[1]) finishOnlineTableVote();
+  } else if (onlineRole === 'guest') {
+    onlineLocalTableVote = shape;
+    onlineTableVotes[1] = shape;
+    renderOnlineTableVote();
+    window.FeltoraOnline.send({ type: 'table-vote', shape });
+  }
+}
+
+document.querySelectorAll('[data-vote-table]').forEach((button) => {
+  button.addEventListener('click', () => castOnlineTableVote(button.dataset.voteTable));
+});
+
 document.getElementById('tab-host').addEventListener('click', () => {
   document.getElementById('tab-host').classList.add('active');
   document.getElementById('tab-join').classList.remove('active');
@@ -2825,10 +2972,8 @@ document.getElementById('btn-create-room').addEventListener('click', () => {
       playerNames[1] = peerName;
       playerAvatars[1] = peerAvatar;
       updateAvatarDisplays();
-      setTimeout(() => {
-        window.FeltoraOnline.send({ type: 'start-game', mode: gameMode });
-        startOnlineGame(gameMode);
-      }, 600);
+      document.getElementById('host-status').textContent = `${peerName} joined — vote for a table together.`;
+      beginOnlineTableVote();
     },
     () => handlePeerLeft(),
     (m) => handleOnlineMsg(m)
@@ -2844,6 +2989,7 @@ document.getElementById('btn-copy-code').addEventListener('click', () => {
 });
 
 document.getElementById('btn-cancel-spot').addEventListener('click', () => {
+  cancelOnlineTableVote();
   window.FeltoraOnline.destroy();
   onlineMode = false;
   onlineRole = null;
@@ -2924,7 +3070,7 @@ function startOnlineGame(mode) {
   stopSpotsPolling();
   remoteStateReceivedAt = 0;
   remoteStateInterval = 1000 / 20;
-  newGame({ mode });
+  newGame({ mode, tableShape: onlineSelectedTableShape });
   document.getElementById('voice-toggle-btn').hidden = false;
   window.FeltoraOnline.updateVoiceUI();
   if (onlineRole === 'host') sendOnlineState();
@@ -2974,6 +3120,7 @@ function showReconnectBanner(show) {
 }
 
 function handlePeerLeft() {
+  cancelOnlineTableVote();
   window.FeltoraOnline.destroy();
   document.getElementById('voice-toggle-btn').hidden = true;
   if (document.getElementById('game-screen').classList.contains('active')) {
@@ -3002,6 +3149,7 @@ function sendOnlineState() {
   window.FeltoraOnline.send({
     type: 'state',
     mode: gameMode,
+    tableShape: activeTableShape,
     balls: balls.map((b) => ({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, on: b.on })),
     state, turn, groups, groupBallNumbers, extraShots, foulCounts, msg, winner, turnRemaining,
     pushOutAvailable, pushOutArmed, pushOutChoicePending, threeBallChoicePending,
@@ -3010,8 +3158,75 @@ function sendOnlineState() {
   });
 }
 
+function applyOnlineBallSnapshot(snapshot) {
+  if (!Array.isArray(snapshot)) return false;
+  const nextBalls = [];
+  const seen = new Set();
+  for (const ball of snapshot) {
+    if (!ball || !Number.isInteger(ball.n) || seen.has(ball.n)
+        || !['x', 'y', 'vx', 'vy'].every((key) => Number.isFinite(ball[key]))
+        || typeof ball.on !== 'boolean') return false;
+    seen.add(ball.n);
+    nextBalls.push({ ...ball, renderX: ball.x, renderY: ball.y });
+  }
+  const nextCue = nextBalls.find((ball) => ball.n === 0);
+  const expectedBallCount = gameMode === GAME_MODES.nineBall ? 10 : 16;
+  if (!nextCue || nextBalls.length !== expectedBallCount) return false;
+  balls = nextBalls;
+  cue = nextCue;
+  return true;
+}
+
 function handleOnlineMsg(msg_) {
+  if (msg_.type === 'table-vote-cancel' && onlineRole === 'guest') {
+    cancelOnlineTableVote('Table vote cancelled because the connection was interrupted.');
+    return;
+  }
+  if (msg_.type === 'table-vote-start' && onlineRole === 'guest') {
+    clearOnlineTableVote();
+    onlineTableVotes = [null, null];
+    onlineLocalTableVote = null;
+    onlineTableVoteActive = true;
+    onlineTableVoteDeadline = Date.now() + Math.max(1000, Number(msg_.durationMs) || ONLINE_TABLE_VOTE_DURATION);
+    document.querySelector('.room-note').textContent = 'Vote with your opponent before the match starts.';
+    renderOnlineTableVote();
+    return;
+  }
+  if (msg_.type === 'table-vote-state' && onlineRole === 'guest' && onlineTableVoteActive) {
+    if (Array.isArray(msg_.votes) && msg_.votes.length === 2) {
+      onlineTableVotes = msg_.votes.map((vote) => ONLINE_VOTE_SHAPES.has(vote) ? vote : null);
+    }
+    if (Number.isFinite(msg_.remainingMs)) onlineTableVoteDeadline = Date.now() + Math.max(0, msg_.remainingMs);
+    renderOnlineTableVote();
+    return;
+  }
+  if (msg_.type === 'table-vote' && onlineRole === 'host') {
+    if (!onlineTableVoteActive || !ONLINE_VOTE_SHAPES.has(msg_.shape)) return;
+    if (Date.now() >= onlineTableVoteDeadline) {
+      finishOnlineTableVote();
+      return;
+    }
+    onlineTableVotes[1] = msg_.shape;
+    renderOnlineTableVote();
+    sendOnlineTableVoteState();
+    if (onlineTableVotes[0] === onlineTableVotes[1]) finishOnlineTableVote();
+    return;
+  }
+  if (msg_.type === 'table-vote-result' && onlineRole === 'guest') {
+    const votes = Array.isArray(msg_.votes) && msg_.votes.length === 2 ? msg_.votes : [];
+    const requestedShape = ONLINE_VOTE_SHAPES.has(msg_.tableShape) ? msg_.tableShape : 'classic';
+    const guestAgreed = requestedShape === 'classic'
+      || (onlineLocalTableVote === requestedShape && votes[0] === requestedShape && votes[1] === requestedShape);
+    onlineSelectedTableShape = guestAgreed ? requestedShape : 'classic';
+    gameMode = normalizeGameMode(msg_.mode);
+    clearOnlineTableVote();
+    document.querySelector('.room-note').textContent =
+      `${onlineTableName(onlineSelectedTableShape)} table selected. Starting match…`;
+    startOnlineGame(gameMode);
+    return;
+  }
   if (msg_.type === 'start-game') {
+    onlineSelectedTableShape = 'classic';
     startOnlineGame(msg_.mode);
     return;
   }
@@ -3022,7 +3237,8 @@ function handleOnlineMsg(msg_) {
     rematchBtn.disabled = false;
     remoteStateReceivedAt = 0;
     remoteStateInterval = 1000 / 20;
-    newGame({ mode: msg_.mode });
+    onlineSelectedTableShape = ONLINE_VOTE_SHAPES.has(msg_.tableShape) ? msg_.tableShape : 'classic';
+    newGame({ mode: msg_.mode, tableShape: onlineSelectedTableShape });
     return;
   }
   if (msg_.type === 'rematch-request' && onlineRole === 'host') {
@@ -3049,14 +3265,10 @@ function handleOnlineMsg(msg_) {
       if (modeSelector) modeSelector.value = gameMode;
       updateGameModeLabels();
     }
-    if (msg_.balls) {
-      msg_.balls.forEach((bd, i) => {
-        if (!balls[i]) return;
-        balls[i].renderX = balls[i].x;
-        balls[i].renderY = balls[i].y;
-        Object.assign(balls[i], bd);
-      });
+    if (msg_.tableShape && TABLE_SHAPE_IDS.has(msg_.tableShape)) {
+      configureTableShape(msg_.tableShape);
     }
+    if (msg_.balls) applyOnlineBallSnapshot(msg_.balls);
     state  = msg_.state;
     turn   = msg_.turn;
     groups = msg_.groups;

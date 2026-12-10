@@ -3243,6 +3243,7 @@
     getFriends: getFriends,
     renderContacts: renderContacts,
     openChat: openPrivateChat,
+    updateProfile: phoneUpdateProfile,
     showToast: showToast,
     notify: showToast,
     startVoiceNote: startVoiceNote,

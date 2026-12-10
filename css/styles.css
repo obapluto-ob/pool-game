@@ -749,6 +749,14 @@ h1 {
 .seat-badge { margin-left: auto; color: var(--accent); font-size: 0.58rem; }
 .seat-badge.open { color: var(--faint); }
 .room-note { margin: 10px 0 0; color: var(--muted); font-size: 0.74rem; }
+.online-table-vote { margin-top: 12px; padding: 12px; border: 1px solid rgba(22,214,154,.25); border-radius: 12px; background: rgba(22,214,154,.055); }
+.online-table-vote[hidden] { display: none; }
+.online-table-vote > strong { color: var(--accent); font-size: .78rem; }
+.online-table-vote > p { margin: 5px 0 8px; color: var(--muted); font-size: .68rem; line-height: 1.4; }
+.online-table-vote-options { display: flex; flex-wrap: wrap; gap: 7px; }
+.online-table-vote-options button { flex: 1 1 84px; min-height: 36px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); background: rgba(255,255,255,.04); font: inherit; font-size: .68rem; font-weight: 800; cursor: pointer; }
+.online-table-vote-options button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: rgba(22,214,154,.1); }
+.online-table-vote-counts { margin-bottom: 0 !important; }
 
 /* ── Bot config ────────────────────────────────────────────────── */
 .bot-config {

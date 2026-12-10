@@ -5,7 +5,7 @@
     felts: ['green', 'blue', 'burgundy', 'slate', 'sand'],
     balls: [],
     mascots: ['marlow', 'ivy', 'rook', 'pip'],
-    tables: ['classic'],
+    tables: ['classic', 'hexagon-table', 'pentagon-table'],
     titles: [],
     tipTier: 0
   };
@@ -48,7 +48,8 @@
     { id: 'dex', name: 'Dex', category: 'mascots', price: 3000, legacyTier: 3, icon: '🦝' },
     { id: 'classic', name: 'Classic table', category: 'tables', icon: '▰', price: 0 },
     { id: 'octagon-table', name: 'Octagon', category: 'tables', icon: '⬡', price: 2400 },
-    { id: 'hexagon-table', name: 'Hexagon', category: 'tables', icon: '⬢', price: 2000 },
+    { id: 'hexagon-table', name: 'Hexagon', category: 'tables', icon: '⬢', price: 0 },
+    { id: 'pentagon-table', name: 'Pentagon', category: 'tables', icon: '⬟', price: 0 },
     { id: 'v-table', name: 'Vanguard', category: 'tables', icon: '▽', price: 2800 },
     { id: 'l-table', name: 'Corner Run', category: 'tables', icon: '⌞', price: 3000 },
     { id: 'grinder', name: 'The Grinder', category: 'titles', icon: '♧', price: 300, title: 'The Grinder' },
@@ -347,6 +348,7 @@
       classic: 'M15 25h70v50H15z',
       'octagon-table': 'M31 13h38l18 18v38L69 87H31L13 69V31z',
       'hexagon-table': 'M30 14h40l22 36-22 36H30L8 50z',
+      'pentagon-table': 'M50 10 92 40 76 90H24L8 40z',
       'v-table': 'M14 18h72l10 20-46 48L4 38z',
       'l-table': 'M14 14h72v24H38v48H14z'
     };
@@ -377,7 +379,7 @@
       felts: 'Change the table cloth color. Physics stay the same.',
       balls: 'A distinct ball finish with the same rules and physics.',
       mascots: 'Profile artwork for seats, messages, and results.',
-      tables: 'Arcade table geometry for bot matches. Online games stay standard and fair.',
+      tables: 'Arcade tables work in bot matches. Online matches use them only when both players vote for the same shape.',
       titles: 'A clubhouse title displayed on your profile.'
     };
     return descriptions[item.category] || '';
@@ -480,7 +482,12 @@
     if (item.category === 'cues' && typeof window.setCueStyle === 'function') window.setCueStyle(item.id, true);
     if (item.category === 'felts' && typeof window.setFelt === 'function') window.setFelt(item.id, true);
     if (item.category === 'balls' && typeof window.setBallSkin === 'function') window.setBallSkin(item.id, true);
-    if (item.category === 'mascots' && typeof window.setProfileAvatar === 'function') window.setProfileAvatar(item.id, true);
+    if (item.category === 'mascots') {
+      if (typeof window.setProfileAvatar === 'function') window.setProfileAvatar(item.id, true);
+      if (window.FeltoraPhone && typeof window.FeltoraPhone.updateProfile === 'function') {
+        window.FeltoraPhone.updateProfile();
+      }
+    }
     if (item.category === 'tables' && typeof window.setTableShape === 'function') window.setTableShape(item.id, true);
     if (item.category === 'titles') {
       var title = document.getElementById('profile-mascot-title');

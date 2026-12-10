@@ -832,26 +832,34 @@
                       <span>FeltoraChat</span>
                     </button>
                     <button class="phone-app-icon" data-open="stopwatch" aria-label="Stopwatch">
-                      <span class="pai-art pai-stopwatch" data-icon="clock" data-icon-size="26"></span>
+                      <span class="pai-art pai-stopwatch"></span>
                       <span>Stopwatch</span>
                     </button>
                     <button class="phone-app-icon" data-open="snake" aria-label="Snake">
-                      <span class="pai-art pai-snake" style="background:linear-gradient(135deg,#1a3a1a,#0d2b0d);">🐍</span>
+                      <span class="pai-art pai-snake"></span>
                       <span>Snake</span>
+                    </button>
+                    <button class="phone-app-icon" data-open="trivia" aria-label="Trivia">
+                      <span class="pai-art pai-trivia"></span>
+                      <span>Trivia</span>
+                    </button>
+                    <button class="phone-app-icon" data-open="calculator" aria-label="Calculator">
+                      <span class="pai-art pai-calculator"></span>
+                      <span>Calculator</span>
                     </button>
                   </div>
                   <div class="phone-dock">
                     <button class="phone-app-icon dock-icon" data-open="feltora" aria-label="FELTORA">
                       <span class="pai-art pai-feltora"><img src="assets/logo.svg" alt=""></span>
                     </button>
-                    <button class="phone-app-icon dock-icon" data-open="messages" aria-label="Messages">
-                      <span class="pai-art pai-messages" data-icon="message" data-icon-size="27"></span>
-                    </button>
                     <button class="phone-app-icon dock-icon" data-open="contacts" aria-label="Contacts">
                       <span class="pai-art pai-contacts" data-icon="contacts" data-icon-size="27"></span>
                     </button>
                     <button class="phone-app-icon dock-icon" data-open="feltorachat" aria-label="FeltoraChat">
                       <span class="pai-art pai-fchat" data-icon="chat" data-icon-size="27"></span>
+                    </button>
+                    <button class="phone-app-icon dock-icon" data-open="music" aria-label="Music">
+                      <span class="pai-art pai-music" data-icon="music" data-icon-size="27"></span>
                     </button>
                   </div>
                 </div>
@@ -930,20 +938,75 @@
                 </div>
                 <!-- Snake game app -->
                 <div class="phone-view" id="phone-snake">
-                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Snake</span><span id="snake-score-label" style="font-size:.7rem;color:var(--accent);">Score: 0</span></div>
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Snake</span><span id="snake-score-label" class="snake-score-header">Score: 0</span></div>
                   <div class="phone-snake-wrap">
-                    <canvas id="snake-canvas" class="snake-canvas" width="280" height="280"></canvas>
+                    <canvas id="snake-canvas" class="snake-canvas" width="260" height="260"></canvas>
                     <div class="snake-state" id="snake-state">Tap Start to play</div>
                     <div class="snake-controls">
                       <button class="snake-btn" id="snake-start" type="button">Start</button>
                       <div class="snake-dpad">
-                        <button class="snake-dpad-btn" data-dir="up" aria-label="Up">▲</button>
-                        <div class="snake-dpad-row">
+                        <div class="snake-dpad-top">
+                          <button class="snake-dpad-btn" data-dir="up" aria-label="Up">▲</button>
+                        </div>
+                        <div class="snake-dpad-mid">
                           <button class="snake-dpad-btn" data-dir="left" aria-label="Left">◀</button>
+                          <div class="snake-dpad-center"></div>
                           <button class="snake-dpad-btn" data-dir="right" aria-label="Right">▶</button>
                         </div>
-                        <button class="snake-dpad-btn" data-dir="down" aria-label="Down">▼</button>
+                        <div class="snake-dpad-bot">
+                          <button class="snake-dpad-btn" data-dir="down" aria-label="Down">▼</button>
+                        </div>
                       </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- Trivia app -->
+                <div class="phone-view" id="phone-trivia">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Trivia</span><span id="trivia-score-header" class="trivia-score-header">0 / 0</span></div>
+                  <div class="phone-trivia-wrap">
+                    <div id="trivia-category-bar" class="trivia-category-bar">
+                      <button class="trivia-cat-btn active" data-cat="9">General</button>
+                      <button class="trivia-cat-btn" data-cat="21">Sports</button>
+                      <button class="trivia-cat-btn" data-cat="23">History</button>
+                      <button class="trivia-cat-btn" data-cat="18">Tech</button>
+                      <button class="trivia-cat-btn" data-cat="11">Film</button>
+                    </div>
+                    <div id="trivia-card" class="trivia-card">
+                      <p id="trivia-question" class="trivia-question">Tap “New Question” to start!</p>
+                      <div id="trivia-answers" class="trivia-answers"></div>
+                      <p id="trivia-feedback" class="trivia-feedback" hidden></p>
+                    </div>
+                    <button id="trivia-next" class="snake-btn" type="button">New Question</button>
+                  </div>
+                </div>
+                <!-- Calculator app -->
+                <div class="phone-view" id="phone-calculator">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Calculator</span><span></span></div>
+                  <div class="phone-calc-wrap">
+                    <div class="calc-display">
+                      <div id="calc-expr" class="calc-expr"></div>
+                      <div id="calc-result" class="calc-result">0</div>
+                    </div>
+                    <div class="calc-grid">
+                      <button class="calc-btn calc-fn" data-calc="AC">AC</button>
+                      <button class="calc-btn calc-fn" data-calc="+/-">±</button>
+                      <button class="calc-btn calc-fn" data-calc="%">%</button>
+                      <button class="calc-btn calc-op" data-calc="÷">÷</button>
+                      <button class="calc-btn" data-calc="7">7</button>
+                      <button class="calc-btn" data-calc="8">8</button>
+                      <button class="calc-btn" data-calc="9">9</button>
+                      <button class="calc-btn calc-op" data-calc="×">×</button>
+                      <button class="calc-btn" data-calc="4">4</button>
+                      <button class="calc-btn" data-calc="5">5</button>
+                      <button class="calc-btn" data-calc="6">6</button>
+                      <button class="calc-btn calc-op" data-calc="-">-</button>
+                      <button class="calc-btn" data-calc="1">1</button>
+                      <button class="calc-btn" data-calc="2">2</button>
+                      <button class="calc-btn" data-calc="3">3</button>
+                      <button class="calc-btn calc-op" data-calc="+">+</button>
+                      <button class="calc-btn calc-zero" data-calc="0">0</button>
+                      <button class="calc-btn" data-calc=".">.</button>
+                      <button class="calc-btn calc-op calc-eq" data-calc="=">=</button>
                     </div>
                   </div>
                 </div>
@@ -962,19 +1025,32 @@
                   </div>
                 </div>
                 <div class="phone-view" id="phone-music">
-                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Live music</span><span></span></div>
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Music</span><span></span></div>
                   <div class="phone-music-content">
-                    <div class="phone-music-now">
-                      <span>LIVE RADIO</span>
-                      <div class="phone-radio-art" id="music-radio-art"><span data-icon="music" data-icon-size="38"></span></div>
-                      <div class="phone-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                      <strong id="music-now-playing">Choose a station</strong>
-                      <p id="music-status" role="status" aria-live="polite">Free streams from radio broadcasters. Playback needs an internet connection.</p>
-                      <button id="music-play-btn" class="wallet-action-btn secondary" type="button"><span data-icon="play" data-icon-size="14"></span> Play station</button>
+                    <div class="music-search-bar">
+                      <input id="music-search-input" class="music-search-input" type="search" placeholder="Search songs, artists…" maxlength="60" autocomplete="off">
+                      <button id="music-search-btn" class="music-search-go" type="button">Search</button>
                     </div>
-                    <div class="phone-music-section-title">Available stations</div>
-                    <div id="music-stations-list" class="phone-music-stations"></div>
-                    <a class="phone-radio-source" href="https://www.radio-browser.info/" target="_blank" rel="noopener noreferrer">Station directory: Radio Browser</a>
+                    <div id="music-player-card" class="music-player-card" hidden>
+                      <img id="music-album-art" class="music-album-art" src="" alt="Album art">
+                      <div class="music-track-info">
+                        <strong id="music-track-name"></strong>
+                        <span id="music-artist-name"></span>
+                      </div>
+                      <div class="music-progress-wrap">
+                        <span id="music-current-time" class="music-time">0:00</span>
+                        <input id="music-seek" class="music-seek" type="range" min="0" max="30" step="0.1" value="0">
+                        <span id="music-duration" class="music-time">0:30</span>
+                      </div>
+                      <div class="music-controls">
+                        <button id="music-prev" class="music-ctrl-btn" type="button" aria-label="Previous">⏮</button>
+                        <button id="music-play-pause" class="music-ctrl-btn music-play-main" type="button" aria-label="Play">▶</button>
+                        <button id="music-next" class="music-ctrl-btn" type="button" aria-label="Next">⏭</button>
+                      </div>
+                      <p class="music-preview-note">30-second preview · iTunes</p>
+                    </div>
+                    <div id="music-results" class="music-results"></div>
+                    <p id="music-status" class="music-status-msg" role="status" aria-live="polite">Search for any song or artist to get started.</p>
                   </div>
                 </div>
                 <div class="phone-view" id="phone-gallery">

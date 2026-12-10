@@ -1023,24 +1023,20 @@
                 <div class="phone-view" id="phone-vault">
                   <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Vault</span><span class="vault-lock-indicator" id="vault-lock-indicator">🔒 Locked</span></div>
                   <div class="vault-wrap" id="vault-wrap">
-                    <!-- Unlock screen -->
                     <div id="vault-lock-screen" class="vault-lock-screen">
                       <div class="vault-lock-icon">🔐</div>
-                      <p class="vault-lock-title">Crypto Vault</p>
-                      <p class="vault-lock-sub">AES-256 encrypted notes.<br>Only you can read them.</p>
-                      <input id="vault-password" class="vault-input" type="password" placeholder="Enter vault password" maxlength="64" autocomplete="current-password">
-                      <button id="vault-unlock-btn" class="vault-btn primary" type="button">Unlock</button>
+                      <p class="vault-lock-title">Vault</p>
+                      <input id="vault-password" class="vault-input" type="password" placeholder="Password" maxlength="64" autocomplete="current-password">
+                      <button id="vault-unlock-btn" class="vault-btn primary" type="button">Unlock / Create</button>
                       <p id="vault-lock-error" class="vault-error" hidden></p>
-                      <p class="vault-hint">First time? Set any password — it encrypts your notes locally. <strong>If you forget it, notes cannot be recovered.</strong></p>
+                      <p class="vault-hint">Encrypted on your device. Forgotten passwords can't be recovered.</p>
                     </div>
-                    <!-- Unlocked vault -->
                     <div id="vault-unlocked" class="vault-unlocked" hidden>
                       <div class="vault-toolbar">
                         <button id="vault-new-btn" class="vault-btn primary small" type="button">+ New Note</button>
                         <button id="vault-lock-now" class="vault-btn small" type="button">🔒 Lock</button>
                       </div>
                       <div id="vault-notes-list" class="vault-notes-list"></div>
-                      <!-- Note editor -->
                       <div id="vault-editor" class="vault-editor" hidden>
                         <input id="vault-note-title" class="vault-input" type="text" placeholder="Note title" maxlength="80">
                         <textarea id="vault-note-body" class="vault-textarea" placeholder="Write your secret note here…" maxlength="4000"></textarea>

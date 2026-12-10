@@ -3189,7 +3189,7 @@
       if (resultsEl) resultsEl.innerHTML = '<div class="music-loading">\u23f3 Loading\u2026</div>';
       if (playerCard) playerCard.hidden = true;
       stopAudio();
-      fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&media=music&limit=20&entity=song&country=KE')
+      fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&media=music&limit=20&entity=song')
         .then(function(r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
@@ -3302,25 +3302,53 @@
     var resultEl = document.getElementById('calc-result');
     if (!resultEl) return;
     var expr='', result='0', justEvaled=false;
-    function display() { if(exprEl) exprEl.textContent=expr; resultEl.textContent=result; }
+    function display() { if(exprEl) exprEl.textContent=expr+result; resultEl.textContent=result; }
+    // Safe math parser — no eval/Function needed
+    function calcEval(s) {
+      s = s.replace(/\u00d7/g,'*').replace(/\u00f7/g,'/').replace(/\s+/g,'');
+      function parseExpr(i) {
+        var r=parseTerm(i); var v=r[0]; i=r[1];
+        while(i<s.length&&(s[i]==='+'||s[i]==='-')){
+          var op=s[i++]; r=parseTerm(i); i=r[1];
+          v=op==='+'?v+r[0]:v-r[0];
+        } return [v,i];
+      }
+      function parseTerm(i) {
+        var r=parseUnary(i); var v=r[0]; i=r[1];
+        while(i<s.length&&(s[i]==='*'||s[i]==='/')){ 
+          var op=s[i++]; r=parseUnary(i); i=r[1];
+          if(op==='/'&&r[0]===0) throw new Error('div0');
+          v=op==='*'?v*r[0]:v/r[0];
+        } return [v,i];
+      }
+      function parseUnary(i) {
+        if(s[i]==='-'){var r=parseUnary(i+1);return[-r[0],r[1]];}
+        if(s[i]==='('){var r2=parseExpr(i+1);if(s[r2[1]]!==')')throw new Error('paren');return[r2[0],r2[1]+1];}
+        var j=i; if(s[j]==='+')j++;
+        while(j<s.length&&(s[j]==='.'||(s[j]>='0'&&s[j]<='9')))j++;
+        if(j===i)throw new Error('token');
+        return[parseFloat(s.slice(i,j)),j];
+      }
+      var res=parseExpr(0);
+      if(res[1]!==s.length)throw new Error('syntax');
+      return res[0];
+    }
     document.querySelectorAll('.calc-btn').forEach(function(btn) {
       btn.addEventListener('click', function() {
         var v=btn.dataset.calc;
         if (v==='AC') { expr=''; result='0'; justEvaled=false; display(); return; }
-        if (v==='+/-') { if(result!=='0') result=result.startsWith('-')?result.slice(1):'-'+result; display(); return; }
-        if (v==='%') { try{ result=String(parseFloat(result)/100); }catch(e){} display(); return; }
+        if (v==='+/-') { result=result.startsWith('-')?result.slice(1):result==='0'?'0':'-'+result; display(); return; }
+        if (v==='%') { var n=parseFloat(result); result=isNaN(n)?'0':String(Math.round(n/100*1e10)/1e10); display(); return; }
         if (v==='=') {
           try {
-            var ev=expr.replace(/\u00d7/g,'*').replace(/\u00f7/g,'/');
-            // eslint-disable-next-line no-new-func
-            var val=Function('"use strict";return('+ev+')')();
-            result=String(Math.round(val*1e10)/1e10); expr=''; justEvaled=true;
-          } catch(e){ result='Error'; expr=''; }
-          display(); return;
+            var val=calcEval(expr+result);
+            result=isFinite(val)?String(Math.round(val*1e10)/1e10):'Error';
+          } catch(e){ result='Error'; }
+          expr=''; justEvaled=true; display(); return;
         }
         var isOp=['+','-','\u00d7','\u00f7'].includes(v);
         if (justEvaled&&!isOp){ expr=''; result='0'; } justEvaled=false;
-        if (isOp){ expr=(expr||result)+' '+v+' '; result='0'; }
+        if (isOp){ expr=(expr||result)+v; result='0'; }
         else { result=result==='0'&&v!=='.'?v:result+v; }
         display();
       });
@@ -3630,7 +3658,7 @@
           // signal the callee via Firebase
           window.FeltoraFirebase.sendCallSignal(friendUsername, {
             type: 'incoming', from: me, peerId: peerId, ts: Date.now()
-          }).catch(function(e) { showToast('Could not reach ' + friendUsername + '. They may be offline.'); endCall(); });
+          }).catch(function(){});
           showActiveCall('@' + friendUsername);
           setCallStatus('Ringing\u2026');
           // timeout if no answer in 30s

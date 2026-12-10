@@ -951,7 +951,8 @@ function newGame(options = {}) {
   if (rematchBtn) { rematchBtn.textContent = 'Rematch'; rematchBtn.disabled = false; }
   clearBotTimers();
   const rackCenterY = activeTableShape === 'l-table' ? T + 100 : TABLE_CENTER_Y;
-  balls = [{ n: 0, x: HEAD_STRING, y: TABLE_CENTER_Y, vx: 0, vy: 0, on: true }];
+  const breakOffsetY = gameMode === GAME_MODES.nineBall ? (Math.random() - 0.5) * 24 : 0;
+  balls = [{ n: 0, x: HEAD_STRING, y: TABLE_CENTER_Y + breakOffsetY, vx: 0, vy: 0, on: true }];
   cue = balls[0];
   // Shuffle only balls whose rack positions are not fixed by the selected ruleset.
   function rackShuffle(arr) {
@@ -1000,7 +1001,9 @@ function newGame(options = {}) {
   turn = 0;
   groups = [null, null];
   groupBallNumbers = [null, null];
-  aim = 0;
+  aim = gameMode === GAME_MODES.nineBall
+    ? Math.atan2(rackCenterY - cue.y, FOOT_SPOT - cue.x)
+    : 0;
   pocketed = [];
   msg = '';
   winner = -1;
@@ -2628,8 +2631,11 @@ document.getElementById('start-bot-match').addEventListener('click', () => {
   gameMode = normalizeGameMode(document.getElementById('game-mode').value);
   botDifficulty = document.getElementById('bot-difficulty').value;
   const mascot = window.FeltoraMascots.resolve(botMascot);
+  if (onlineLocalPlayer === 1) restoreLocalOnlineIdentity();
   botMode = true;
   onlineMode = false;
+  onlineRole = null;
+  onlineLocalPlayer = 0;
   playerNames[1] = `${mascot.name} · ${botDifficulty[0].toUpperCase()}${botDifficulty.slice(1)} Bot`;
   playerAvatars[1] = mascot.id;
   document.getElementById('voice-toggle-btn').hidden = true;

@@ -122,9 +122,13 @@
     return !!(profile && profile.unlocks && Number(profile.unlocks.tipTier) > 0) || isSupporter(profile);
   }
 
-  function syncWallet(response) {
+  function syncWallet(response, expectedUid) {
     if (!response || !Number.isSafeInteger(response.balance) || response.balance < 0) {
       throw new Error('The wallet returned an invalid balance. Refresh and try again.');
+    }
+    var auth = window.FeltoraAuth;
+    if (!auth || auth.uid() !== expectedUid) {
+      throw new Error('Your account changed while the wallet was loading. Refresh and try again.');
     }
     var inventory = response.inventory && typeof response.inventory === 'object' ? response.inventory : {};
     walletState = {
@@ -132,7 +136,7 @@
       inventory: inventory,
       transactions: Array.isArray(response.transactions) ? response.transactions : [],
       loaded: true,
-      uid: window.FeltoraAuth && window.FeltoraAuth.uid()
+      uid: expectedUid
     };
     render();
     window.dispatchEvent(new CustomEvent('feltora:wallet-updated', { detail: walletState }));
@@ -146,8 +150,19 @@
     if (walletState.uid && walletState.uid !== uid) {
       walletState = { balance: 0, inventory: {}, transactions: [], loaded: false, uid: uid };
     }
-    if (action === 'purchase' || action === 'transfer') await refreshWallet();
+    if (action === 'purchase' || action === 'transfer') {
+      await refreshWallet();
+      if (auth.uid() !== uid) {
+        throw new Error('Your account changed while the wallet was refreshing. Try again.');
+      }
+    }
     var idToken = await auth.getIdToken();
+    if (!idToken) {
+      throw new Error('Your sign-in expired. Sign in again to use wallet credits.');
+    }
+    if (auth.uid() !== uid) {
+      throw new Error('Your account changed while the wallet request was starting. Try again.');
+    }
     var response = await fetch('/api/wallet', {
       method: 'POST',
       headers: {
@@ -157,17 +172,21 @@
       body: JSON.stringify(Object.assign({ action: action }, fields || {}))
     });
     var result = await response.json().catch(function() { return {}; });
+    if (auth.uid() !== uid) {
+      throw new Error('Your account changed while the wallet request was processing. Refresh and try again.');
+    }
     if (!response.ok) {
       var error = new Error(result.error || 'The wallet request could not be completed.');
       error.status = response.status;
-      if (response.status === 409 && (action === 'purchase' || action === 'transfer')) {
+      if (response.status === 409 && (action === 'purchase' || action === 'transfer')
+          && auth.uid() === uid) {
         await refreshWallet().catch(function(refreshError) {
           console.error('Wallet balance could not be refreshed after a rejected action:', refreshError);
         });
       }
       throw error;
     }
-    if (Number.isSafeInteger(result.balance)) syncWallet(result);
+    if (Number.isSafeInteger(result.balance)) syncWallet(result, uid);
     return result;
   }
 

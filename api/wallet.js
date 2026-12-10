@@ -354,33 +354,44 @@ async function purchaseItem(database, identity, body) {
   }
 
   const walletRef = database.ref('/wallets/' + identity.uid);
-  const result = await walletRef.transaction((current) => {
-    const wallet = normalizeWallet(current);
-    if (wallet.transactions[reference] || wallet.inventory[item.category].includes(itemId)) return;
-    if (wallet.balance < item.credits) return;
-    wallet.balance -= item.credits;
-    wallet.inventory[item.category].push(itemId);
-    wallet.transactions[reference] = {
-      reference,
-      type: 'store_purchase',
-      direction: 'out',
-      itemId,
-      itemName: item.name,
-      amount: item.credits,
-      status: 'completed',
-      createdAt: Date.now()
-    };
-    return wallet;
-  });
-  const wallet = normalizeWallet(result.snapshot.val());
-  if (!result.committed && !wallet.inventory[item.category].includes(itemId)) {
-    if (wallet.balance < item.credits) {
-      throw httpError(409, 'Not enough wallet credits. Available: '
-        + wallet.balance.toLocaleString() + '; required: ' + item.credits.toLocaleString() + '.');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await walletRef.transaction((current) => {
+      const wallet = normalizeWallet(current);
+      if (wallet.transactions[reference] || wallet.inventory[item.category].includes(itemId)) return;
+      if (wallet.balance < item.credits) return;
+      wallet.balance -= item.credits;
+      wallet.inventory[item.category].push(itemId);
+      wallet.transactions[reference] = {
+        reference,
+        type: 'store_purchase',
+        direction: 'out',
+        itemId,
+        itemName: item.name,
+        amount: item.credits,
+        status: 'completed',
+        createdAt: Date.now()
+      };
+      return wallet;
+    });
+    const resultWallet = normalizeWallet(result.snapshot.val());
+    if (result.committed || resultWallet.inventory[item.category].includes(itemId)
+        || resultWallet.transactions[reference]) {
+      return readWallet(database, identity.uid);
     }
-    throw httpError(409, 'This item could not be purchased. Refresh the store and try again.');
+
+    const currentWallet = normalizeWallet((await walletRef.once('value')).val());
+    if (currentWallet.inventory[item.category].includes(itemId) || currentWallet.transactions[reference]) {
+      return readWallet(database, identity.uid);
+    }
+    if (currentWallet.balance < item.credits) {
+      throw httpError(409, 'Not enough wallet credits. Available: '
+        + currentWallet.balance.toLocaleString() + '; required: ' + item.credits.toLocaleString() + '.');
+    }
+    if (attempt === 1) {
+      throw httpError(503, 'Your wallet changed during checkout. Refresh your balance and try again.');
+    }
   }
-  return readWallet(database, identity.uid);
+  throw httpError(503, 'Your wallet changed during checkout. Refresh your balance and try again.');
 }
 
 async function resolveRecipient(database, username) {
@@ -544,3 +555,4 @@ module.exports.policy = Object.freeze({
   STORE_PRICES
 });
 module.exports.creditWalletTopUp = creditWalletTopUp;
+module.exports.purchaseItem = purchaseItem;

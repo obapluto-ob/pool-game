@@ -2344,30 +2344,41 @@ document.getElementById('results-lobby').addEventListener('click', () => {
 document.getElementById('rank-up-continue').addEventListener('click', () => {
   document.getElementById('rank-up-overlay').hidden = true;
 });
+function showRematchModal(onConfirm) {
+  const modal = document.getElementById('rematch-modal');
+  if (!modal) { onConfirm(); return; }
+  modal.hidden = false;
+  const confirm = document.getElementById('rematch-confirm');
+  const cancel  = document.getElementById('rematch-cancel');
+  function cleanup() { modal.hidden = true; confirm.onclick = null; cancel.onclick = null; }
+  confirm.onclick = () => { cleanup(); onConfirm(); };
+  cancel.onclick  = () => { cleanup(); };
+}
+
 document.getElementById('rematch').addEventListener('click', () => {
-  if (onlineMode) {
-    if (onlineRole === 'host') {
-      // host initiates rematch — send signal then start
-      window.FeltoraOnline.send({ type: 'rematch', mode: gameMode, tableShape: onlineSelectedTableShape });
-      newGame({ mode: gameMode, tableShape: onlineSelectedTableShape });
-      sendOnlineState();
+  // Bot rematch: auto-start immediately, no prompt needed
+  if (botMode) { newGame({ mode: gameMode, tableShape: botMatchTableShape }); return; }
+  showRematchModal(() => {
+    if (onlineMode) {
+      if (onlineRole === 'host') {
+        window.FeltoraOnline.send({ type: 'rematch', mode: gameMode, tableShape: onlineSelectedTableShape });
+        newGame({ mode: gameMode, tableShape: onlineSelectedTableShape });
+        sendOnlineState();
+      } else {
+        window.FeltoraOnline.send({ type: 'rematch-request', name: playerNames[onlineLocalPlayer] });
+        document.getElementById('rematch').textContent = 'Waiting for host…';
+        document.getElementById('rematch').disabled = true;
+        setTimeout(() => {
+          const btn = document.getElementById('rematch');
+          if (btn.disabled && btn.textContent === 'Waiting for host…') {
+            btn.textContent = 'Rematch'; btn.disabled = false;
+          }
+        }, 30000);
+      }
     } else {
-      // guest requests rematch — send signal with name, wait for host to start
-      window.FeltoraOnline.send({ type: 'rematch-request', name: playerNames[onlineLocalPlayer] });
-      document.getElementById('rematch').textContent = 'Waiting for host…';
-      document.getElementById('rematch').disabled = true;
-      // timeout: re-enable after 30s if host doesn't respond
-      setTimeout(() => {
-        const btn = document.getElementById('rematch');
-        if (btn.disabled && btn.textContent === 'Waiting for host…') {
-          btn.textContent = 'Rematch';
-          btn.disabled = false;
-        }
-      }, 30000);
+      newGame({ mode: gameMode });
     }
-  } else {
-    newGame({ mode: gameMode });
-  }
+  });
 });
 function adjustAim(direction) {
   if (state !== 'aim' || !canActOnCurrentTurn()) return;

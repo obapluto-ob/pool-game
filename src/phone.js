@@ -1084,9 +1084,17 @@
     var chatMessages = document.getElementById('phone-chat-messages');
     if (!chatMessages) return;
     var me = (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || 'You';
-    chatMessages.innerHTML = msgs.length ? msgs.map(function(m, index) {
+    // deduplicate by messageId then by ts+from+text
+    var seen = new Set();
+    var deduped = msgs.filter(function(m) {
+      var key = m.messageId || (m.ts + '\x1f' + (m.from || '') + '\x1f' + (m.text || '') + '\x1f' + (m.voice ? m.voice.slice(-12) : '') + '\x1f' + (m.mediaUrl || ''));
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    chatMessages.innerHTML = deduped.length ? deduped.map(function(m, index) {
       var mine = m.from === me;
-      var lastInCluster = isLastMessageInCluster(msgs, index);
+      var lastInCluster = isLastMessageInCluster(deduped, index);
       var reactBtn = '<button class="msg-react-btn" data-ts="' + m.ts + '" data-conv="dm-' + friendId + '" title="React" aria-label="React to message">' + renderPhoneIcon('reaction', 14) + '</button>';
       var content = messageContent(m, 'phone-msg-bubble');
       var receipt = '';
@@ -2412,23 +2420,115 @@
       });
     }
     if (app) {
+      var dragIcon = null, dragGhost = null, dragOrigin = null, dragEditMode = false;
+      var APP_ORDER_KEY = 'feltora-app-order';
+
+      function saveAppOrder() {
+        var grid = app.querySelector('.phone-app-grid');
+        if (!grid) return;
+        var order = Array.from(grid.querySelectorAll('.phone-app-icon[data-open]')).map(function(b) { return b.dataset.open; });
+        try { localStorage.setItem(APP_ORDER_KEY, JSON.stringify(order)); } catch(e) {}
+      }
+
+      function loadAppOrder() {
+        var grid = app.querySelector('.phone-app-grid');
+        if (!grid) return;
+        var saved;
+        try { saved = JSON.parse(localStorage.getItem(APP_ORDER_KEY) || 'null'); } catch(e) { return; }
+        if (!Array.isArray(saved) || !saved.length) return;
+        var icons = Array.from(grid.querySelectorAll('.phone-app-icon[data-open]'));
+        var map = {};
+        icons.forEach(function(b) { map[b.dataset.open] = b; });
+        saved.forEach(function(id) { if (map[id]) grid.appendChild(map[id]); });
+      }
+
+      function enterEditMode() {
+        dragEditMode = true;
+        app.querySelector('.phone-app-grid').querySelectorAll('.phone-app-icon').forEach(function(b) {
+          b.classList.add('is-wiggling');
+        });
+      }
+      function exitEditMode() {
+        dragEditMode = false;
+        app.querySelector('.phone-app-grid').querySelectorAll('.phone-app-icon').forEach(function(b) {
+          b.classList.remove('is-wiggling');
+        });
+        saveAppOrder();
+      }
+
+      loadAppOrder();
+
       app.addEventListener('pointerdown', function(event) {
         var target = event.target.closest('.phone-app-icon');
         if (!target || !event.isPrimary) return;
+        var grid = target.closest('.phone-app-grid');
+        if (!grid) return; // dock icons not draggable
         window.clearTimeout(longPressTimer);
         longPressTarget = target;
         longPressTimer = window.setTimeout(function() {
           if (!longPressTarget) return;
-          longPressTarget.classList.add('is-wiggling');
-          suppressAppClick = { target: longPressTarget, expires: Date.now() + 500 };
+          enterEditMode();
+          dragIcon = longPressTarget;
+          dragOrigin = { x: event.clientX, y: event.clientY };
+          var rect = dragIcon.getBoundingClientRect();
+          dragGhost = dragIcon.cloneNode(true);
+          dragGhost.style.cssText = 'position:fixed;left:' + rect.left + 'px;top:' + rect.top + 'px;width:' + rect.width + 'px;height:' + rect.height + 'px;opacity:.75;pointer-events:none;z-index:9999;transition:none;';
+          document.body.appendChild(dragGhost);
+          dragIcon.style.opacity = '0.3';
+          suppressAppClick = { target: dragIcon, expires: Date.now() + 800 };
+          if (app.setPointerCapture) app.setPointerCapture(event.pointerId);
         }, 520);
       });
-      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(name) {
-        app.addEventListener(name, function() {
-          window.clearTimeout(longPressTimer);
-          if (longPressTarget) longPressTarget.classList.remove('is-wiggling');
-          longPressTarget = null;
+
+      app.addEventListener('pointermove', function(event) {
+        if (!dragIcon || !dragGhost) return;
+        var dx = event.clientX - dragOrigin.x;
+        var dy = event.clientY - dragOrigin.y;
+        var rect = dragIcon.getBoundingClientRect();
+        dragGhost.style.left = (rect.left + dx) + 'px';
+        dragGhost.style.top  = (rect.top  + dy) + 'px';
+        // find drop target
+        dragGhost.style.display = 'none';
+        var el = document.elementFromPoint(event.clientX, event.clientY);
+        dragGhost.style.display = '';
+        var over = el && el.closest('.phone-app-icon[data-open]');
+        var grid = dragIcon.closest('.phone-app-grid');
+        if (over && over !== dragIcon && grid && grid.contains(over)) {
+          var icons = Array.from(grid.querySelectorAll('.phone-app-icon[data-open]'));
+          var fromIdx = icons.indexOf(dragIcon);
+          var toIdx   = icons.indexOf(over);
+          if (fromIdx !== -1 && toIdx !== -1) {
+            if (fromIdx < toIdx) grid.insertBefore(dragIcon, over.nextSibling);
+            else grid.insertBefore(dragIcon, over);
+          }
+        }
+      });
+
+      function endDrag() {
+        window.clearTimeout(longPressTimer);
+        longPressTarget = null;
+        if (dragGhost) { dragGhost.remove(); dragGhost = null; }
+        if (dragIcon) { dragIcon.style.opacity = ''; dragIcon = null; }
+        dragOrigin = null;
+        if (dragEditMode) exitEditMode();
+      }
+
+      ['pointerup', 'pointercancel'].forEach(function(name) {
+        app.addEventListener(name, function(event) {
+          if (!dragIcon) {
+            window.clearTimeout(longPressTimer);
+            if (longPressTarget) longPressTarget.classList.remove('is-wiggling');
+            longPressTarget = null;
+            return;
+          }
+          endDrag();
         });
+      });
+
+      // tap anywhere outside icons exits edit mode
+      app.addEventListener('click', function(event) {
+        if (!dragEditMode) return;
+        if (!event.target.closest('.phone-app-icon')) exitEditMode();
       });
     }
     if (!homeBar) return;
@@ -2841,6 +2941,180 @@
   }
 
   // -- Main event delegation on phone-app
+  function initStopwatch() {
+    var display = document.getElementById('sw-display');
+    var startBtn = document.getElementById('sw-start');
+    var lapBtn   = document.getElementById('sw-lap');
+    var resetBtn = document.getElementById('sw-reset');
+    var lapsList = document.getElementById('sw-laps');
+    if (!display || !startBtn) return;
+    var running = false, startTime = 0, elapsed = 0, rafId = null, lapCount = 0, lastLapElapsed = 0;
+    function fmt(ms) {
+      var m = Math.floor(ms / 60000);
+      var s = Math.floor((ms % 60000) / 1000);
+      var cs = Math.floor((ms % 1000) / 10);
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s + '.' + (cs < 10 ? '0' : '') + cs;
+    }
+    function tick() {
+      elapsed = Date.now() - startTime;
+      display.textContent = fmt(elapsed);
+      rafId = requestAnimationFrame(tick);
+    }
+    startBtn.addEventListener('click', function() {
+      if (running) {
+        running = false;
+        cancelAnimationFrame(rafId);
+        startBtn.textContent = 'Resume';
+        lapBtn.disabled = true;
+        resetBtn.disabled = false;
+      } else {
+        running = true;
+        startTime = Date.now() - elapsed;
+        tick();
+        startBtn.textContent = 'Stop';
+        lapBtn.disabled = false;
+        resetBtn.disabled = true;
+      }
+    });
+    lapBtn.addEventListener('click', function() {
+      if (!running) return;
+      lapCount++;
+      var lapTime = elapsed - lastLapElapsed;
+      lastLapElapsed = elapsed;
+      var li = document.createElement('li');
+      li.className = 'sw-lap-row';
+      li.innerHTML = '<span>Lap ' + lapCount + '</span><span>' + fmt(lapTime) + '</span><span>' + fmt(elapsed) + '</span>';
+      lapsList.insertBefore(li, lapsList.firstChild);
+    });
+    resetBtn.addEventListener('click', function() {
+      running = false;
+      cancelAnimationFrame(rafId);
+      elapsed = 0; lapCount = 0; lastLapElapsed = 0;
+      display.textContent = '00:00.00';
+      startBtn.textContent = 'Start';
+      lapBtn.disabled = true;
+      resetBtn.disabled = true;
+      lapsList.innerHTML = '';
+    });
+  }
+
+  function initSnake() {
+    var canvas = document.getElementById('snake-canvas');
+    var startBtn = document.getElementById('snake-start');
+    var stateEl  = document.getElementById('snake-state');
+    var scoreLabel = document.getElementById('snake-score-label');
+    if (!canvas || !startBtn) return;
+    var ctx = canvas.getContext('2d');
+    var CELL = 20, COLS = 14, ROWS = 14;
+    canvas.width = COLS * CELL; canvas.height = ROWS * CELL;
+    var snake, dir, nextDir, food, score, gameLoop, alive;
+    function rand(n) { return Math.floor(Math.random() * n); }
+    function placeFood() {
+      var occupied = new Set(snake.map(function(s) { return s.x + ',' + s.y; }));
+      var tries = 0;
+      do { food = { x: rand(COLS), y: rand(ROWS) }; tries++; }
+      while (occupied.has(food.x + ',' + food.y) && tries < 200);
+    }
+    function draw() {
+      ctx.fillStyle = '#0a1a0a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // grid
+      ctx.strokeStyle = 'rgba(0,240,100,0.06)';
+      ctx.lineWidth = 0.5;
+      for (var x = 0; x <= COLS; x++) { ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,canvas.height); ctx.stroke(); }
+      for (var y = 0; y <= ROWS; y++) { ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(canvas.width,y*CELL); ctx.stroke(); }
+      // food
+      ctx.fillStyle = '#ff4444';
+      ctx.beginPath();
+      ctx.arc(food.x*CELL+CELL/2, food.y*CELL+CELL/2, CELL/2-2, 0, Math.PI*2);
+      ctx.fill();
+      // snake
+      snake.forEach(function(seg, i) {
+        var alpha = 0.55 + 0.45 * (i / snake.length);
+        ctx.fillStyle = i === snake.length-1 ? '#00f0a8' : 'rgba(0,200,120,' + alpha + ')';
+        ctx.beginPath();
+        ctx.roundRect(seg.x*CELL+1, seg.y*CELL+1, CELL-2, CELL-2, 4);
+        ctx.fill();
+      });
+    }
+    function step() {
+      dir = nextDir;
+      var head = snake[snake.length - 1];
+      var nx = (head.x + dir.x + COLS) % COLS;
+      var ny = (head.y + dir.y + ROWS) % ROWS;
+      if (snake.some(function(s) { return s.x === nx && s.y === ny; })) {
+        alive = false;
+        clearInterval(gameLoop);
+        stateEl.textContent = 'Game over — Score: ' + score;
+        startBtn.textContent = 'Play again';
+        startBtn.disabled = false;
+        return;
+      }
+      snake.push({ x: nx, y: ny });
+      if (nx === food.x && ny === food.y) {
+        score++;
+        if (scoreLabel) scoreLabel.textContent = 'Score: ' + score;
+        placeFood();
+      } else {
+        snake.shift();
+      }
+      draw();
+    }
+    function startGame() {
+      clearInterval(gameLoop);
+      snake = [{ x: 6, y: 7 }, { x: 7, y: 7 }];
+      dir = { x: 1, y: 0 }; nextDir = { x: 1, y: 0 };
+      score = 0; alive = true;
+      if (scoreLabel) scoreLabel.textContent = 'Score: 0';
+      stateEl.textContent = '';
+      startBtn.disabled = true;
+      placeFood();
+      draw();
+      var speed = 160;
+      gameLoop = setInterval(step, speed);
+    }
+    startBtn.addEventListener('click', startGame);
+    document.querySelectorAll('.snake-dpad-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var d = btn.dataset.dir;
+        if (d === 'up'    && dir.y !== 1)  nextDir = { x: 0, y: -1 };
+        if (d === 'down'  && dir.y !== -1) nextDir = { x: 0, y:  1 };
+        if (d === 'left'  && dir.x !== 1)  nextDir = { x: -1, y: 0 };
+        if (d === 'right' && dir.x !== -1) nextDir = { x:  1, y: 0 };
+      });
+    });
+    // keyboard support
+    document.addEventListener('keydown', function(e) {
+      var view = document.getElementById('phone-snake');
+      if (!view || !view.classList.contains('active')) return;
+      if (e.key === 'ArrowUp'    && dir.y !== 1)  nextDir = { x: 0, y: -1 };
+      if (e.key === 'ArrowDown'  && dir.y !== -1) nextDir = { x: 0, y:  1 };
+      if (e.key === 'ArrowLeft'  && dir.x !== 1)  nextDir = { x: -1, y: 0 };
+      if (e.key === 'ArrowRight' && dir.x !== -1) nextDir = { x:  1, y: 0 };
+    });
+    // swipe support on canvas
+    var swipeStart = null;
+    canvas.addEventListener('touchstart', function(e) { swipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+    canvas.addEventListener('touchend', function(e) {
+      if (!swipeStart) return;
+      var dx = e.changedTouches[0].clientX - swipeStart.x;
+      var dy = e.changedTouches[0].clientY - swipeStart.y;
+      swipeStart = null;
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx > 0 && dir.x !== -1) nextDir = { x: 1, y: 0 };
+        else if (dx < 0 && dir.x !== 1) nextDir = { x: -1, y: 0 };
+      } else {
+        if (dy > 0 && dir.y !== -1) nextDir = { x: 0, y: 1 };
+        else if (dy < 0 && dir.y !== 1) nextDir = { x: 0, y: -1 };
+      }
+    }, { passive: true });
+    // draw idle state
+    ctx.fillStyle = '#0a1a0a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(0,240,168,0.18)'; ctx.font = '13px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('Tap Start to play', canvas.width/2, canvas.height/2);
+  }
+
   function initPhoneApp() {
     var phoneApp = document.getElementById('phone-app');
     if (!phoneApp) return;
@@ -2848,6 +3122,8 @@
     initPhoneNotes();
     initPhoneGestures();
     initPhoneIconButtons();
+    initStopwatch();
+    initSnake();
     verifyWalletReturn();
     window.addEventListener('feltora:wallet-updated', function(event) {
       handleWalletUpdate(event.detail);
@@ -2950,6 +3226,8 @@
         if (app === 'feltorachat') renderFChatRooms();
         if (app === 'orion') initOrion();
         if (app === 'settings') { phoneUpdateProfile(); initPhoneSettings(); }
+        if (app === 'stopwatch') {} // already initialized
+        if (app === 'snake') {} // already initialized
         phoneShowView(app, { source: icon });
         if (app === 'camera') void startPhoneCamera();
       }

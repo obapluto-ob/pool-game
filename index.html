@@ -831,6 +831,14 @@
                       <span class="pai-art pai-fchat" data-icon="chat" data-icon-size="26"></span>
                       <span>FeltoraChat</span>
                     </button>
+                    <button class="phone-app-icon" data-open="stopwatch" aria-label="Stopwatch">
+                      <span class="pai-art pai-stopwatch" data-icon="clock" data-icon-size="26"></span>
+                      <span>Stopwatch</span>
+                    </button>
+                    <button class="phone-app-icon" data-open="snake" aria-label="Snake">
+                      <span class="pai-art pai-snake" style="background:linear-gradient(135deg,#1a3a1a,#0d2b0d);">🐍</span>
+                      <span>Snake</span>
+                    </button>
                   </div>
                   <div class="phone-dock">
                     <button class="phone-app-icon dock-icon" data-open="feltora" aria-label="FELTORA">
@@ -905,6 +913,38 @@
                     <textarea id="phone-notes-input" maxlength="5000" placeholder="Write down a shot idea, practice plan, or reminder…"></textarea>
                     <div class="phone-notes-footer"><span id="phone-notes-count">0 / 5000</span><span id="phone-notes-status" role="status" aria-live="polite">Saved automatically</span></div>
                     <button id="phone-notes-clear" class="wallet-action-btn secondary" type="button">Clear notes</button>
+                  </div>
+                </div>
+                <!-- Stopwatch app -->
+                <div class="phone-view" id="phone-stopwatch">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Stopwatch</span><span></span></div>
+                  <div class="phone-stopwatch-wrap">
+                    <div class="phone-sw-display" id="sw-display">00:00.00</div>
+                    <div class="phone-sw-actions">
+                      <button class="phone-sw-btn" id="sw-start" type="button">Start</button>
+                      <button class="phone-sw-btn secondary" id="sw-lap" type="button" disabled>Lap</button>
+                      <button class="phone-sw-btn secondary" id="sw-reset" type="button" disabled>Reset</button>
+                    </div>
+                    <ol class="phone-sw-laps" id="sw-laps"></ol>
+                  </div>
+                </div>
+                <!-- Snake game app -->
+                <div class="phone-view" id="phone-snake">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Snake</span><span id="snake-score-label" style="font-size:.7rem;color:var(--accent);">Score: 0</span></div>
+                  <div class="phone-snake-wrap">
+                    <canvas id="snake-canvas" class="snake-canvas" width="280" height="280"></canvas>
+                    <div class="snake-state" id="snake-state">Tap Start to play</div>
+                    <div class="snake-controls">
+                      <button class="snake-btn" id="snake-start" type="button">Start</button>
+                      <div class="snake-dpad">
+                        <button class="snake-dpad-btn" data-dir="up" aria-label="Up">▲</button>
+                        <div class="snake-dpad-row">
+                          <button class="snake-dpad-btn" data-dir="left" aria-label="Left">◀</button>
+                          <button class="snake-dpad-btn" data-dir="right" aria-label="Right">▶</button>
+                        </div>
+                        <button class="snake-dpad-btn" data-dir="down" aria-label="Down">▼</button>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div class="phone-view" id="phone-camera">
@@ -1302,6 +1342,16 @@
 
         <div class="result-actions">
           <button class="action-btn primary" id="rematch" type="button">Rematch</button>
+          <!-- Rematch confirm modal (local / online only — bot auto-starts) -->
+          <div id="rematch-modal" class="rematch-modal" hidden role="dialog" aria-modal="true" aria-labelledby="rematch-modal-title">
+            <div class="rematch-modal-box">
+              <p id="rematch-modal-title">Play again?</p>
+              <div class="rematch-modal-actions">
+                <button class="action-btn primary" id="rematch-confirm" type="button">Yes, rematch</button>
+                <button class="action-btn" id="rematch-cancel" type="button">No thanks</button>
+              </div>
+            </div>
+          </div>
           <button class="action-btn" id="btn-post-community" type="button">Share to Community</button>
           <button class="action-btn" id="results-lobby" type="button">Lobby</button>
         </div>

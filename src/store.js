@@ -478,12 +478,17 @@
     if (item.category === 'mascots') fields.avatar = item.id;
     if (item.category === 'tables') fields.tableShape = item.id;
     if (item.category === 'titles') fields.title = item.title || item.name;
-    save(fields);
+    if (!save(fields)) {
+      if (window.FeltoraPhone && window.FeltoraPhone.notify) {
+        window.FeltoraPhone.notify('Could not save this item. Check your sign-in and try again.');
+      }
+      return false;
+    }
     if (item.category === 'cues' && typeof window.setCueStyle === 'function') window.setCueStyle(item.id, true);
     if (item.category === 'felts' && typeof window.setFelt === 'function') window.setFelt(item.id, true);
     if (item.category === 'balls' && typeof window.setBallSkin === 'function') window.setBallSkin(item.id, true);
     if (item.category === 'mascots') {
-      if (typeof window.setProfileAvatar === 'function') window.setProfileAvatar(item.id, true);
+      if (typeof window.setProfileAvatar === 'function' && !window.setProfileAvatar(item.id, true)) return false;
       if (window.FeltoraPhone && typeof window.FeltoraPhone.updateProfile === 'function') {
         window.FeltoraPhone.updateProfile();
       }
@@ -493,6 +498,16 @@
       var title = document.getElementById('profile-mascot-title');
       if (title) title.textContent = fields.title;
     }
+    if (window.FeltoraPhone && window.FeltoraPhone.notify) {
+      window.FeltoraPhone.notify(item.name + ' equipped.');
+    }
+    render();
+    return true;
+  }
+
+  function openCategory(category) {
+    if (['all', 'cues', 'felts', 'balls', 'mascots', 'tables', 'titles'].indexOf(category) === -1) return false;
+    currentTab = category;
     render();
     return true;
   }
@@ -652,6 +667,7 @@
     catalog: CATALOG,
     free: FREE,
     render: render,
+    openCategory: openCategory,
     recordGame: recordGame,
     addPoints: addPoints,
     rankForXp: rankForXp,

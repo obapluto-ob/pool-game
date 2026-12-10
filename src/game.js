@@ -195,7 +195,7 @@ function collideWithTable(ball) {
     const distance = Math.hypot(ball.x - nearestX, ball.y - nearestY);
     const signedDistance = (ball.x - nearestX) * inwardX + (ball.y - nearestY) * inwardY;
     if (distance >= BR || signedDistance >= BR) continue;
-    if (POCKETS.some(([x, y, radius]) => Math.hypot(ball.x - x, ball.y - y) < radius + BR)) continue;
+    if (POCKETS.some(([x, y, radius]) => Math.hypot(ball.x - x, ball.y - y) < radius)) continue;
     if (firstHit !== null) {
       railContactAfterFirstHit = true;
       if (ball !== cue) ballsRailContactedAfterFirstHit.add(ball.n);
@@ -1777,7 +1777,7 @@ function draw() {
   const cushionPolygon = activeTableShape === 'classic'
     ? [[36, 36], [864, 36], [864, 464], [36, 464]]
     : insetPolygon(TABLE_POLYGON, 1.04);
-  const feltPolygon = activeTableShape === 'classic' ? TABLE_POLYGON : insetPolygon(TABLE_POLYGON, .94);
+  const feltPolygon = TABLE_POLYGON;
 
   g.save();
   g.shadowColor = 'rgba(0,0,0,.48)';
@@ -3357,8 +3357,14 @@ document.getElementById('voice-toggle-btn').addEventListener('click', () => {
 function setProfileAvatar(avatar, syncProfile = false) {
   const resolvedAvatar = window.FeltoraMascots.resolve(avatar).id;
   if (syncProfile && window.FeltoraStore && !window.FeltoraStore.owns('mascots', resolvedAvatar)) {
-    if (window.FeltoraPhone) window.FeltoraPhone.openApp('store');
-    return;
+    if (window.FeltoraPhone) {
+      window.FeltoraPhone.openApp('store');
+      window.FeltoraPhone.notify('That avatar is locked. Unlock it in Store, then equip it from the Mascots tab.');
+    }
+    if (window.FeltoraStore && window.FeltoraStore.openCategory) {
+      window.FeltoraStore.openCategory('mascots');
+    }
+    return false;
   }
   playerAvatars[0] = resolvedAvatar;
   updateAvatarDisplays();
@@ -3369,7 +3375,9 @@ function setProfileAvatar(avatar, syncProfile = false) {
     }
   } catch (error) {
     console.warn('Avatar preference could not be saved.', error);
+    return false;
   }
+  return true;
 }
 
 window.addEventListener('keydown', (e) => {

@@ -1678,7 +1678,7 @@ function drawBall(b, x, y) {
     g.fillStyle = c;
     g.fillRect(-BR, -5, 2 * BR, 10);
   }
-  if (b.n > 0 && !isNineBall && selectedBallSkin !== 'unmarked-balls') {
+  if (b.n > 0 && (isNineBall || selectedBallSkin !== 'unmarked-balls')) {
     g.fillStyle = WHITE;
     g.beginPath();
     g.arc(0, 0, 5, 0, 7);

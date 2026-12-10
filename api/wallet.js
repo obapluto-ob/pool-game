@@ -17,6 +17,7 @@ const STORE_PRICES = Object.freeze({
   crimson: { category: 'felts', credits: 900, name: 'Crimson' },
   'gold-balls': { category: 'balls', credits: 1000, name: 'Gold balls' },
   'marble-balls': { category: 'balls', credits: 1500, name: 'Marble balls' },
+  'unmarked-balls': { category: 'balls', credits: 1200, name: 'Unnumbered set' },
   zara: { category: 'mascots', credits: 500, name: 'Zara' },
   knox: { category: 'mascots', credits: 500, name: 'Knox' },
   grinder: { category: 'titles', credits: 300, name: 'The Grinder' },

@@ -36,6 +36,7 @@
     { id: 'gold-balls', name: 'Gold balls', category: 'balls', icon: '🟡', price: 1000 },
     { id: 'marble-balls', name: 'Marble balls', category: 'balls', icon: '⚪', price: 1500 },
     { id: 'chrome-balls', name: 'Chrome balls', category: 'balls', icon: '🔘', price: 1500, legacyTier: 2 },
+    { id: 'unmarked-balls', name: 'Unnumbered set', category: 'balls', icon: '○', price: 1200 },
     { id: 'marlow', name: 'Marlow', category: 'mascots', icon: '🐺', price: 0 },
     { id: 'ivy', name: 'Ivy', category: 'mascots', icon: '🦊', price: 0 },
     { id: 'rook', name: 'Rook', category: 'mascots', icon: '🐻', price: 0 },
@@ -213,6 +214,114 @@
     return 'Free';
   }
 
+  function renderCueArt(item) {
+    var colors = {
+      wood: ['#d9b27a', '#5b3a1e'], carbon: ['#c4d2d6', '#25343a'], ivory: ['#fff2d6', '#88795e'],
+      black: ['#f3f6ff', '#23262b'], gold: ['#f3d27b', '#795f18'], chrome: ['#e8edf5', '#6a7080'],
+      crimson: ['#e84040', '#6b0f0f'], neon: ['#16d69a', '#0d7b60'], obsidian: ['#9fa9c1', '#171a25'],
+      bamboo: ['#c7dc8e', '#40552b'], phantom: ['#d8e6ff', '#6b7896'], inferno: ['#ff9b59', '#742716'],
+      ghost: ['#b5fff0', '#366c68'], 'legend-cue': ['#ffe69a', '#7c5c20']
+    };
+    var pair = colors[item.id] || ['#d9b27a', '#5b3a1e'];
+    var id = 'cue-art-' + item.id;
+    return '<svg viewBox="0 0 100 100" focusable="false">'
+      + '<defs><linearGradient id="' + id + '" x1="0" x2="1" y1="0" y2="1"><stop stop-color="' + pair[0] + '"/><stop offset="1" stop-color="' + pair[1] + '"/></linearGradient></defs>'
+      + '<path d="M17 81 74 24l7 7-57 57z" fill="url(#' + id + ')" stroke="rgba(255,255,255,.55)" stroke-width="1.5"/>'
+      + '<path d="m67 31 7-7 7 7-7 7zM14 84l5-5 5 5-5 5z" fill="#d5b875"/>'
+      + '<path d="m27 70 4 4m4-11 4 4m4-11 4 4m4-11 4 4" stroke="rgba(255,255,255,.68)" stroke-width="2"/>'
+      + '<path d="m21 79 57-57" stroke="rgba(255,255,255,.35)" stroke-width="1"/></svg>';
+  }
+
+  function renderFeltArt(item) {
+    var colors = {
+      green: '#1e6038', blue: '#133670', burgundy: '#5e1222', slate: '#2c3a48',
+      sand: '#6e5830', midnight: '#182139', crimson: '#70172e',
+      'obsidian-felt': '#242731', galaxy: '#2b2050'
+    };
+    var felt = colors[item.id] || '#1e6038';
+    return '<svg viewBox="0 0 100 100" focusable="false">'
+      + '<rect x="7" y="22" width="86" height="57" rx="13" fill="#6a4528"/>'
+      + '<rect x="13" y="27" width="74" height="47" rx="8" fill="' + felt + '" stroke="#c99b54" stroke-width="2"/>'
+      + '<path d="M20 34h60M20 67h60" stroke="rgba(255,255,255,.12)" stroke-width="1"/>'
+      + '<circle cx="17" cy="31" r="4" fill="#111713"/><circle cx="50" cy="29" r="3.5" fill="#111713"/>'
+      + '<circle cx="83" cy="31" r="4" fill="#111713"/><circle cx="17" cy="70" r="4" fill="#111713"/>'
+      + '<circle cx="50" cy="72" r="3.5" fill="#111713"/><circle cx="83" cy="70" r="4" fill="#111713"/>'
+      + '<path d="M20 82h60" stroke="#d4b16f" stroke-width="3" stroke-linecap="round"/></svg>';
+  }
+
+  function renderBallArt(item) {
+    var chrome = item.id === 'chrome-balls';
+    var marble = item.id === 'marble-balls';
+    var unnumbered = item.id === 'unmarked-balls';
+    var main = chrome ? '#cbd3df' : marble ? '#e5e9ec' : '#e3b52f';
+    var dark = chrome ? '#4d5a6c' : marble ? '#8a959d' : '#815f18';
+    var gradient = 'ball-art-' + item.id;
+    return '<svg viewBox="0 0 100 100" focusable="false">'
+      + '<defs><radialGradient id="' + gradient + '" cx=".32" cy=".24" r=".8"><stop stop-color="#fff"/><stop offset=".35" stop-color="' + main + '"/><stop offset="1" stop-color="' + dark + '"/></radialGradient></defs>'
+      + '<circle cx="35" cy="59" r="20" fill="url(#' + gradient + ')"/>'
+      + '<circle cx="67" cy="62" r="18" fill="url(#' + gradient + ')"/>'
+      + '<circle cx="55" cy="34" r="17" fill="url(#' + gradient + ')"/>'
+      + (marble
+        ? '<path d="M23 51q12 4 22 17m3-42q9 8 10 17m-1 16q9-4 18 2" fill="none" stroke="rgba(80,90,100,.42)" stroke-width="2"/>'
+        : unnumbered
+          ? ''
+          : '<circle cx="35" cy="59" r="8" fill="#f8f6ef"/><circle cx="55" cy="34" r="7" fill="#f8f6ef"/><circle cx="67" cy="62" r="7" fill="#f8f6ef"/>'
+          + '<text x="35" y="62" text-anchor="middle" fill="#20201d" font-size="8" font-weight="800">8</text>'
+          + '<text x="55" y="37" text-anchor="middle" fill="#20201d" font-size="7" font-weight="800">9</text>'
+          + '<text x="67" y="65" text-anchor="middle" fill="#20201d" font-size="7" font-weight="800">3</text>')
+      + '</svg>';
+  }
+
+  function renderTitleArt(item) {
+    var title = item.name.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 3).toUpperCase();
+    return '<svg viewBox="0 0 100 100" focusable="false">'
+      + '<path d="M50 9 59 20l15-3 3 15 13 8-7 13 3 15-15 3-8 13-13-7-15 3-3-15-13-8 7-13-3-15 15-3z" fill="#a97a2e" stroke="#f0ce7a" stroke-width="2"/>'
+      + '<circle cx="50" cy="50" r="25" fill="#17211c" stroke="#f0ce7a" stroke-width="2"/>'
+      + '<text x="50" y="54" text-anchor="middle" fill="#f8e6b1" font-size="12" font-weight="800">' + title + '</text>'
+      + '<text x="50" y="67" text-anchor="middle" fill="#c6a960" font-size="5" letter-spacing="1.2">FELTORA</text></svg>';
+  }
+
+  function renderMascotArt(item) {
+    var tones = {
+      marlow: '#1e7650', ivy: '#237b59', rook: '#176947', pip: '#27805a',
+      zara: '#8b3a6e', knox: '#2a4a8c', lena: '#c47a2a', dex: '#4f647d'
+    };
+    var tone = tones[item.id] || '#1e7650';
+    var initial = item.name.charAt(0).toUpperCase();
+    return '<svg viewBox="0 0 100 100" focusable="false">'
+      + '<circle cx="50" cy="50" r="47" fill="#101914" stroke="' + tone + '" stroke-width="4"/>'
+      + '<path d="M22 44 17 15l25 18m36 11 5-29-25 18" fill="' + tone + '" stroke="#d6dfc9" stroke-width="2" stroke-linejoin="round"/>'
+      + '<path d="M26 48q0-24 24-24t24 24l-4 25-20 12-20-12z" fill="' + tone + '" stroke="#d6dfc9" stroke-width="2"/>'
+      + '<path d="M35 61q15-13 30 0l-4 12-11 5-11-5z" fill="#e7dfc9"/>'
+      + '<circle cx="39" cy="49" r="3" fill="#f3e7c9"/><circle cx="61" cy="49" r="3" fill="#f3e7c9"/>'
+      + '<circle cx="40" cy="49" r="1.3" fill="#142019"/><circle cx="60" cy="49" r="1.3" fill="#142019"/>'
+      + '<circle cx="50" cy="63" r="2.5" fill="#142019"/>'
+      + '<circle cx="78" cy="78" r="13" fill="#d2ac61" stroke="#101914" stroke-width="2"/>'
+      + '<text x="78" y="83" text-anchor="middle" fill="#101914" font-size="14" font-weight="800">' + initial + '</text></svg>';
+  }
+
+  function renderItemArt(item) {
+    if (item.category === 'cues') return renderCueArt(item);
+    if (item.category === 'felts') return renderFeltArt(item);
+    if (item.category === 'balls') return renderBallArt(item);
+    if (item.category === 'mascots') return renderMascotArt(item);
+    return renderTitleArt(item);
+  }
+
+  function itemDescription(item) {
+    if (item.id === 'unmarked-balls') {
+      return 'Clean color-only look in 8-ball; 9-ball keeps numbers for clear targets.';
+    }
+    var descriptions = {
+      cues: 'A new cue finish. Visual only; shot power stays fair.',
+      felts: 'Change the table cloth color. Physics stay the same.',
+      balls: 'A distinct ball finish with the same rules and physics.',
+      mascots: 'Profile artwork for seats, messages, and results.',
+      titles: 'A clubhouse title displayed on your profile.'
+    };
+    return descriptions[item.category] || '';
+  }
+
   function render() {
     var grid = document.getElementById('store-grid');
     var tabs = document.getElementById('store-tabs');
@@ -244,8 +353,9 @@
         + '</div>';
       else action = '<button type="button" class="store-action" data-store-action="signin">Sign in to buy</button>';
       return '<article class="store-card' + (equippedNow ? ' is-equipped' : '') + '">'
-        + '<div class="store-card-art" aria-hidden="true">' + item.icon + (owned ? '' : '<span class="store-lock" aria-label="Locked">🔒</span>') + '</div>'
+        + '<div class="store-card-art" aria-hidden="true">' + renderItemArt(item) + (owned ? '' : '<span class="store-lock">◆</span>') + '</div>'
         + '<strong>' + item.name + '</strong>'
+        + '<span class="store-card-description">' + itemDescription(item) + '</span>'
         + '<span class="store-card-price">' + itemPrice(item) + '</span>'
         + action + '</article>';
     }).join('');

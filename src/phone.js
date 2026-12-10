@@ -278,6 +278,36 @@
     var u = getUnread(); delete u[fid]; lsSet(UNREAD_KEY, u);
     updateUnreadBadges();
   }
+
+  function messageAlertKey(message) {
+    var content = typeof message.voice === 'string'
+      ? 'voice:' + message.voice.length + ':' + message.voice.slice(-20)
+      : 'text:' + (message.text || '');
+    return [Number(message.ts) || 0, message.from || '', content].join('\u001f');
+  }
+
+  function announceIncomingMessages(messages, alertState) {
+    var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
+    var fresh = [];
+    messages.forEach(function(message) {
+      var key = messageAlertKey(message);
+      if (alertState.seen.has(key)) return;
+      alertState.seen.add(key);
+      if (message.from !== me) fresh.push(message);
+    });
+    if (!alertState.initialized) {
+      alertState.initialized = true;
+      return;
+    }
+    if (!fresh.length) return;
+    if (window.FeltoraGame && typeof window.FeltoraGame.playMessageNotification === 'function') {
+      window.FeltoraGame.playMessageNotification();
+    }
+    var latest = fresh[fresh.length - 1];
+    showToast(fresh.length > 1
+      ? fresh.length + ' new messages received.'
+      : 'New message from @' + latest.from + '.');
+  }
   function updateUnreadBadges() {
     var u = getUnread();
     var total = Object.values(u).reduce(function(s,v){ return s+v; }, 0);
@@ -486,12 +516,14 @@
     if (activeFChatListener) { try { activeFChatListener.close(); } catch(e) {} activeFChatListener = null; }
 
     if (window.FeltoraFirebase) {
+      var alertState = { initialized: false, seen: new Set() };
       // show cached msgs instantly
       var cached = getFChatMessages(roomId);
       if (cached.length) renderFChatMsgList(cached, roomId);
       // subscribe real-time
       activeFChatListener = window.FeltoraFirebase.listenFChat(roomId, function(msgs) {
         msgs = normalizeFChatMessages(msgs);
+        announceIncomingMessages(msgs, alertState);
         renderFChatMsgList(msgs, roomId);
         // cache locally (cap 200)
         try {
@@ -786,11 +818,23 @@
     chatMessages.scrollTop = chatMessages.scrollHeight;
   }
 
-  function renderChat(friendId) {
+  function setChatConnectionStatus(message, connecting) {
+    var status = document.getElementById('phone-chat-status');
+    var text = document.getElementById('phone-chat-status-text');
+    var retry = document.getElementById('phone-chat-retry');
+    if (!status || !text || !retry) return;
+    text.textContent = message || '';
+    status.hidden = !message;
+    retry.disabled = !!connecting;
+    retry.textContent = connecting ? 'Connecting…' : 'Retry';
+  }
+
+  function renderChat(friendId, showConnecting) {
     var chatView = document.getElementById('phone-chat-view');
     var chatName = document.getElementById('phone-chat-name');
     var chatMessages = document.getElementById('phone-chat-messages');
     if (!chatView || !chatMessages) return;
+    setChatConnectionStatus(showConnecting ? 'Reconnecting to private messages…' : '', !!showConnecting);
     if (chatName) chatName.textContent = friendId;
     clearUnread(friendId);
     chatView.dataset.friend = friendId;
@@ -802,11 +846,14 @@
     if (activeDMListener) { try { activeDMListener.close(); } catch(e) {} activeDMListener = null; }
 
     if (window.FeltoraFirebase) {
+      var alertState = { initialized: false, seen: new Set() };
       // show localStorage msgs instantly while Firebase loads
       var cached = getMessages(friendId);
       if (cached.length) renderChatMsgs(cached, friendId);
       // then subscribe to Firebase real-time
       activeDMListener = window.FeltoraFirebase.listenDMs(friendId, function(msgs) {
+        setChatConnectionStatus('', false);
+        announceIncomingMessages(msgs, alertState);
         renderChatMsgs(msgs, friendId);
         // also cache locally
         try {
@@ -817,10 +864,13 @@
         } catch(e) {}
       }, function(error) {
         console.error('Private messages could not load:', error);
-        showToast(error.message || 'Private messages could not load. Try again.');
+        setChatConnectionStatus(error && error.message || 'Private messages could not connect. Check your sign-in and connection.', false);
+      }, function() {
+        setChatConnectionStatus('', false);
       });
     } else {
       renderChatMsgs(getMessages(friendId), friendId);
+      setChatConnectionStatus('Private messages are unavailable. Check your connection and try again.', false);
     }
   }
 
@@ -2259,6 +2309,7 @@
       var chatMessages = document.getElementById('phone-chat-messages');
       var messageInbox = document.getElementById('phone-message-inbox');
       var chatView = document.getElementById('phone-chat-view');
+      setChatConnectionStatus('', false);
       if (chatMessages) chatMessages.replaceChildren();
       if (messageInbox) messageInbox.replaceChildren();
       var notificationList = document.getElementById('community-notifications');
@@ -2309,6 +2360,7 @@
       var sendBtn     = e.target.closest('#phone-chat-send');
       var messageThread = e.target.closest('.phone-message-thread');
       var chatBack    = e.target.closest('#phone-chat-back');
+      var chatRetry   = e.target.closest('#phone-chat-retry');
       var fchatRoomRow= e.target.closest('.fchat-room-row');
       var fchatBack   = e.target.closest('#fchat-room-back');
       var fchatSend   = e.target.closest('#fchat-send');
@@ -2351,6 +2403,10 @@
       }
       if (callBtn) mockCall(callBtn.dataset.friend);
       if (msgBtn)  renderChat(msgBtn.dataset.friend);
+      if (chatRetry) {
+        var retryChat = document.getElementById('phone-chat-view');
+        if (retryChat && retryChat.dataset.friend) renderChat(retryChat.dataset.friend, true);
+      }
       if (voiceBtn) {
         var fid = voiceBtn.dataset.friend;
         if (mediaRecorder && mediaRecorder.state === 'recording') {

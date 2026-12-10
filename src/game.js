@@ -16,13 +16,14 @@ const W = 900, H = 500, L = 50, T = 50, R = 850, B = 450, BR = 10;
 const TABLE_CENTER_Y = H / 2;
 const HEAD_STRING = L + (R - L) / 4;
 const FOOT_SPOT = L + (R - L) * 3 / 4;
+const GAME_MODES = Object.freeze({ eightBall: '8ball', nineBall: '9ball' });
 const POCKETS = [[L, T, 22], [450, T - 4, 20], [R, T, 22], [L, B, 22], [450, B + 4, 20], [R, B, 22]];
 const BALL_BALL_RESTITUTION = 0.94;
 const CUSHION_RESTITUTION = 0.8;
 const ROLLING_DECELERATION = 0.14;
 const PHYSICS_STEP = 1 / 60;
 const MAX_FRAME_DELTA = 0.25;
-const TURN_DURATION = 15;
+const TURN_DURATION = 30;
 const COL = ['', '#f2c230', '#2b5fc4', '#d6382f', '#6b3fa0', '#f08a24', '#2e9b5a', '#8b2a2a', '#161616'];
 const WHITE = '#f7f5ee';
 const cuePalettes = {
@@ -79,6 +80,9 @@ let shotSideSpin = 0, shotFollowSpin = 0;
 let gameZoom = 1;
 let foulFlashTimer = null;
 let firstHit = null, eightBallReadyAtShot = false;
+let gameMode = GAME_MODES.eightBall;
+let shotTargetBall = null, railContactAfterFirstHit = false;
+let nineBallBreak = false, ballsRailContactedAfterFirstHit = new Set();
 let extraShots = 0; // 2-shot rule: opponent gets 2 shots after a foul
 let localFoulBonus = 0;
 let foulCounts = [0, 0];
@@ -98,6 +102,24 @@ function grp(n) {
   if (n > 0 && n < 8) return 'solid';
   if (n > 8 && n < 16) return 'stripes'; // match CSS data-group="stripes"
   return 'eight';
+}
+
+function normalizeGameMode(mode) {
+  return mode === GAME_MODES.nineBall ? GAME_MODES.nineBall : GAME_MODES.eightBall;
+}
+
+function lowestBallOnTable() {
+  return balls.reduce((lowest, ball) => (
+    ball.on && ball.n > 0 ? Math.min(lowest, ball.n) : lowest
+  ), Infinity);
+}
+
+function updateGameModeLabels() {
+  const isNineBall = gameMode === GAME_MODES.nineBall;
+  document.getElementById('lobby-mode-name').textContent = isNineBall ? '9-Ball Pool' : '8-Ball Pool';
+  document.getElementById('lobby-rule-mode').textContent = isNineBall ? '◆ 9-ball · lowest first' : '♧ Classic 8-ball';
+  document.getElementById('lobby-rule-foul').textContent = isNineBall ? '⚑ Foul = ball in hand' : '⚑ Fouls = 2 shots';
+  document.getElementById('lobby-rule-end').textContent = isNineBall ? '9 legally pocketed = win' : '8 Scratch = loss';
 }
 
 function updateAvatarDisplays() {
@@ -322,7 +344,7 @@ function playNoiseBurst(startAt, duration, volume, filterFrequency, destination)
 async function playGameSound(kind, strength = 1) {
   if (!sfxEnabled || document.getElementById('master-mute').checked) return;
   const timestamp = performance.now();
-  const limits = { collision: 95, cushion: 95, pocket: 110, rolling: 165, menu: 85 };
+  const limits = { collision: 95, cushion: 95, pocket: 110, rolling: 165, menu: 85, notification: 250 };
   if (limits[kind] && timestamp - (lastSoundAt.get(kind) || 0) < limits[kind]) return;
   if ((kind === 'collision' || kind === 'cushion') && timestamp - lastImpactSoundAt < 55) return;
   const physicalSound = ['cue', 'collision', 'cushion', 'pocket', 'rolling'].includes(kind);
@@ -351,6 +373,9 @@ async function playGameSound(kind, strength = 1) {
     playNoiseBurst(now, 0.105, 0.008 + 0.018 * level, 520, effectsBus);
   } else if (kind === 'menu') {
     playPluck(740, now, 0.035, effectsBus, 0.24);
+  } else if (kind === 'notification') {
+    playPluck(880, now, 0.075, effectsBus, 0.32);
+    playPluck(1174.66, now + 0.09, 0.11, effectsBus, 0.28);
   } else if (kind === 'victory') {
     [523.25, 659.25, 783.99].forEach((note, index) => {
       playPluck(note, now + index * 0.13, 0.11, effectsBus, 0.7);
@@ -471,24 +496,34 @@ function updatePlayerDisplay() {
     const groupRemaining = document.getElementById('group-remaining-' + i);
     const ballRack = document.getElementById('player-ball-rack-' + i);
     const resultGroup = document.getElementById('result-group-' + i);
-    const label = groups[i] ? (groups[i] === 'solid' ? 'Solids' : 'Stripes') : 'Open';
-    const remainingBalls = groups[i]
+    const isNineBall = gameMode === GAME_MODES.nineBall;
+    const remainingBalls = isNineBall
+      ? balls.filter((ball) => ball.on && ball.n > 0).sort((a, b) => a.n - b.n)
+      : groups[i]
       ? balls.filter((ball) => ball.on && grp(ball.n) === groups[i]).sort((a, b) => a.n - b.n)
       : [];
     const remaining = remainingBalls.length;
+    const target = isNineBall ? lowestBallOnTable() : null;
+    const label = isNineBall
+      ? (Number.isFinite(target) ? `Target ${target}` : '9-Ball')
+      : groups[i] ? (groups[i] === 'solid' ? 'Solids' : 'Stripes') : 'Open';
     group.textContent = label;
-    groupRemaining.textContent = groups[i] ? `${remaining} left` : '';
-    groupRemaining.hidden = !groups[i];
+    groupRemaining.textContent = isNineBall ? `${remaining} left` : groups[i] ? `${remaining} left` : '';
+    groupRemaining.hidden = !isNineBall && !groups[i];
     groupPill.setAttribute(
       'aria-label',
-      groups[i] ? `${label}, ${remaining} ${remaining === 1 ? 'ball' : 'balls'} remaining` : 'Group not assigned'
+      isNineBall
+        ? `${label}, ${remaining} ${remaining === 1 ? 'ball' : 'balls'} remaining`
+        : groups[i] ? `${label}, ${remaining} ${remaining === 1 ? 'ball' : 'balls'} remaining` : 'Group not assigned'
     );
     ballRack.replaceChildren();
     ballRack.setAttribute(
       'aria-label',
-      groups[i] ? `${label}: ${remainingBalls.map((ball) => ball.n).join(', ') || 'no balls remaining'}` : 'No group assigned yet'
+      isNineBall
+        ? `${label}: ${remainingBalls.map((ball) => ball.n).join(', ') || 'no balls remaining'}`
+        : groups[i] ? `${label}: ${remainingBalls.map((ball) => ball.n).join(', ') || 'no balls remaining'}` : 'No group assigned yet'
     );
-    for (const ball of remainingBalls) {
+    for (const ball of isNineBall || groups[i] ? remainingBalls : []) {
       const marker = document.createElement('span');
       marker.className = `rack-ball${ball.n > 8 ? ' stripe' : ''}`;
       marker.dataset.number = String(ball.n);
@@ -497,7 +532,7 @@ function updatePlayerDisplay() {
       marker.setAttribute('aria-hidden', 'true');
       ballRack.append(marker);
     }
-    resultGroup.textContent = label;
+    resultGroup.textContent = isNineBall ? '9-Ball' : label;
     card.classList.toggle('active', state !== 'over' && turn === i);
     tag.textContent = state === 'bot' && turn === i
       ? 'Choosing a shot'
@@ -541,9 +576,11 @@ function updateStatusText() {
   } else if (state === 'place') {
     text = `${msg ? `${msg} ` : ''}${playerNames[turn]} has the cue ball in hand. Tap or drag to place it · ${displayedTurnSeconds()}s.`;
   } else if (state === 'aim') {
-    const target = groups[turn]
-      ? `Target: ${groups[turn] === 'solid' ? 'solids' : 'stripes'}.`
-      : 'Open table: hit any numbered ball except the 8.';
+    const target = gameMode === GAME_MODES.nineBall
+      ? `Target: the lowest ball (${Number.isFinite(lowestBallOnTable()) ? lowestBallOnTable() : 'none'}). Pocket the 9 after legal contact to win.`
+      : groups[turn]
+        ? `Target: ${groups[turn] === 'solid' ? 'solids' : 'stripes'}.`
+        : 'Open table: hit any numbered ball except the 8.';
     const powerInstruction = isHorizontalPowerBar()
       ? 'drag right or pull up on the power control and release to shoot.'
       : 'pull up on the power control and release to shoot.';
@@ -627,6 +664,12 @@ function showResults() {
   const winnerName = playerNames[winner] || 'Player 1';
   const resultsScreen = document.getElementById('results-screen');
   resultsScreen.dataset.outcome = localWon ? 'win' : 'loss';
+  const communityShareButton = document.getElementById('btn-post-community');
+  communityShareButton.textContent = localWon ? '🏆 Share Win' : '🎱 Share Loss';
+  communityShareButton.setAttribute(
+    'aria-label',
+    localWon ? 'Share this win to the community' : 'Share this loss to the community'
+  );
   document.getElementById('winner-name').textContent = localWon ? 'You win!' : 'So close!';
   for (let i = 0; i < 2; i++) {
     document.getElementById(`result-player-name-${i}`).textContent = playerNames[i];
@@ -718,10 +761,6 @@ function showResults() {
       updateProgressionDisplay(acc);
     }
   }
-
-  // show share/save button only for winner
-  const shareBtn = document.getElementById('btn-share-win');
-  if (shareBtn) shareBtn.hidden = !localWon;
 }
 
 function ui() {
@@ -730,33 +769,55 @@ function ui() {
 }
 
 function newGame(options = {}) {
-  const { openGame = true } = options;
+  const { openGame = true, mode } = options;
+  if (mode !== undefined) gameMode = normalizeGameMode(mode);
+  const modeSelector = document.getElementById('game-mode');
+  if (modeSelector) modeSelector.value = gameMode;
+  updateGameModeLabels();
   // reset rematch button state
   const rematchBtn = document.getElementById('rematch');
   if (rematchBtn) { rematchBtn.textContent = 'Rematch'; rematchBtn.disabled = false; }
   clearBotTimers();
   balls = [{ n: 0, x: HEAD_STRING, y: TABLE_CENTER_Y, vx: 0, vy: 0, on: true }];
   cue = balls[0];
-  // Rack: 8-ball fixed at centre (slot 4), one corner solid, one corner stripe, rest random
+  // Shuffle only balls whose rack positions are not fixed by the selected ruleset.
   function rackShuffle(arr) {
     for (let i = arr.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
   }
-  const solids  = [1, 2, 3, 4, 5, 6, 7];
-  const stripes = [9, 10, 11, 12, 13, 14, 15];
-  rackShuffle(solids); rackShuffle(stripes);
-  // slots: 0=apex, 4=centre(8), 14=back-corner, rest random mix
-  const slots = new Array(15);
-  slots[0]  = solids.pop();   // apex corner = solid
-  slots[4]  = 8;              // centre always 8
-  slots[14] = stripes.pop();  // back corner = stripe
-  const rest = [...solids, ...stripes];
-  rackShuffle(rest);
-  let ri = 0;
-  for (let i = 0; i < 15; i++) { if (slots[i] === undefined) slots[i] = rest[ri++]; }
-  const rowDef = [1, 2, 3, 4, 5];
+  let slots;
+  let rowDef;
+  if (gameMode === GAME_MODES.nineBall) {
+    slots = new Array(9);
+    slots[0] = 1;
+    slots[4] = 9;
+    slots[8] = 2;
+    const rest = [3, 4, 5, 6, 7, 8];
+    rackShuffle(rest);
+    let ri = 0;
+    for (let i = 0; i < slots.length; i++) {
+      if (slots[i] === undefined) slots[i] = rest[ri++];
+    }
+    rowDef = [1, 2, 3, 2, 1];
+  } else {
+    const solids = [1, 2, 3, 4, 5, 6, 7];
+    const stripes = [9, 10, 11, 12, 13, 14, 15];
+    rackShuffle(solids);
+    rackShuffle(stripes);
+    slots = new Array(15);
+    slots[0] = solids.pop();
+    slots[4] = 8;
+    slots[14] = stripes.pop();
+    const rest = [...solids, ...stripes];
+    rackShuffle(rest);
+    let ri = 0;
+    for (let i = 0; i < slots.length; i++) {
+      if (slots[i] === undefined) slots[i] = rest[ri++];
+    }
+    rowDef = [1, 2, 3, 4, 5];
+  }
   let si = 0;
   rowDef.forEach((count, i) => {
     for (let j = 0; j < count; j++) {
@@ -783,6 +844,10 @@ function newGame(options = {}) {
   foulCounts = [0, 0];
   firstHit = null;
   eightBallReadyAtShot = false;
+  shotTargetBall = null;
+  railContactAfterFirstHit = false;
+  ballsRailContactedAfterFirstHit = new Set();
+  nineBallBreak = gameMode === GAME_MODES.nineBall;
   aimPointerId = null;
   placePointerId = null;
   powerPointerId = null;
@@ -810,6 +875,31 @@ function sink(b) {
   pocketed.push(b.n);
   requestSound('pocket', Math.min(1.2, entrySpeed / 12));
   if (b.n > 0) pocketedToasts.push({ n: b.n, x: b.x, y: b.y, born: performance.now() });
+}
+
+function spotNineBall() {
+  const nine = balls.find((ball) => ball.n === 9);
+  if (!nine || nine.on) return;
+  nine.on = false;
+  nine.vx = nine.vy = 0;
+  const candidates = [{ x: FOOT_SPOT, y: TABLE_CENTER_Y }];
+  for (let offset = 1; offset <= 12; offset++) {
+    const distance = offset * BR * 2.1;
+    candidates.push(
+      { x: FOOT_SPOT + distance, y: TABLE_CENTER_Y },
+      { x: FOOT_SPOT - distance, y: TABLE_CENTER_Y },
+      { x: FOOT_SPOT, y: TABLE_CENTER_Y + distance },
+      { x: FOOT_SPOT, y: TABLE_CENTER_Y - distance }
+    );
+  }
+  const spot = candidates.find(({ x, y }) => valid(x, y));
+  if (spot) {
+    nine.x = spot.x;
+    nine.y = spot.y;
+    nine.renderX = spot.x;
+    nine.renderY = spot.y;
+    nine.on = true;
+  }
 }
 
 function triggerFoulFlash() {
@@ -889,6 +979,10 @@ function physics() {
       }
       if (!b.on) continue;
       if (b.x < L + BR) {
+        if (firstHit !== null) {
+          railContactAfterFirstHit = true;
+          if (b !== cue) ballsRailContactedAfterFirstHit.add(b.n);
+        }
         if (Math.abs(b.vx) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vx) / 11));
         b.x = L + BR;
         b.vx = Math.abs(b.vx) * CUSHION_RESTITUTION;
@@ -898,6 +992,10 @@ function physics() {
         }
       }
       if (b.x > R - BR) {
+        if (firstHit !== null) {
+          railContactAfterFirstHit = true;
+          if (b !== cue) ballsRailContactedAfterFirstHit.add(b.n);
+        }
         if (Math.abs(b.vx) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vx) / 11));
         b.x = R - BR;
         b.vx = -Math.abs(b.vx) * CUSHION_RESTITUTION;
@@ -907,6 +1005,10 @@ function physics() {
         }
       }
       if (b.y < T + BR) {
+        if (firstHit !== null) {
+          railContactAfterFirstHit = true;
+          if (b !== cue) ballsRailContactedAfterFirstHit.add(b.n);
+        }
         if (Math.abs(b.vy) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vy) / 11));
         b.y = T + BR;
         b.vy = Math.abs(b.vy) * CUSHION_RESTITUTION;
@@ -916,6 +1018,10 @@ function physics() {
         }
       }
       if (b.y > B - BR) {
+        if (firstHit !== null) {
+          railContactAfterFirstHit = true;
+          if (b !== cue) ballsRailContactedAfterFirstHit.add(b.n);
+        }
         if (Math.abs(b.vy) > 0.6) requestSound('cushion', Math.min(1.3, Math.abs(b.vy) / 11));
         b.y = B - BR;
         b.vy = -Math.abs(b.vy) * CUSHION_RESTITUTION;
@@ -945,6 +1051,61 @@ function endShot() {
   const me = turn;
   const cueIn = p.includes(0);
   const obj = p.filter((n) => n > 0);
+  if (gameMode === GAME_MODES.nineBall) {
+    const firstHitLegal = firstHit !== null && firstHit.n === shotTargetBall;
+    const breakLegal = !nineBallBreak || obj.length > 0 || ballsRailContactedAfterFirstHit.size >= 4;
+    const foul = cueIn || !firstHitLegal || !breakLegal || (!obj.length && !railContactAfterFirstHit && !nineBallBreak);
+    nineBallBreak = false;
+    msg = '';
+
+    if (p.includes(9) && !foul) {
+      winner = me;
+      state = 'over';
+      msg = 'The 9-ball was legally pocketed. Victory.';
+      ui();
+      if (onlineMode && onlineRole === 'host') sendOnlineState();
+      showResults();
+      return;
+    }
+
+    if (p.includes(9)) spotNineBall();
+    if (foul) {
+      triggerFoulFlash();
+      foulCounts[me]++;
+      localFoulBonus = foulCounts[1 - onlineLocalPlayer] * 10;
+      cue.on = true;
+      cue.vx = cue.vy = 0;
+      turn = 1 - me;
+      extraShots = 0;
+      state = 'place';
+      msg = cueIn
+        ? 'Scratch! Opponent gets ball in hand.'
+        : !firstHitLegal
+          ? `Foul: hit the lowest ball (${shotTargetBall}) first. Opponent gets ball in hand.`
+          : !breakLegal
+            ? 'Foul break: pocket a ball or drive four object balls to rails. Opponent gets ball in hand.'
+            : 'Foul: pocket a ball or drive a ball to a rail after contact. Opponent gets ball in hand.';
+      announceGameAction('⚠ ' + msg + ' — tap the table to place it', 5000);
+    } else if (obj.length > 0) {
+      state = 'aim';
+      msg = p.includes(9)
+        ? 'The 9-ball was spotted after the foul. Continue your turn.'
+        : 'Ball potted. Shoot again.';
+    } else {
+      turn = 1 - me;
+      state = 'aim';
+      msg = '';
+    }
+
+    aim = Math.atan2(TABLE_CENTER_Y - cue.y, FOOT_SPOT - cue.x);
+    turnRemaining = TURN_DURATION;
+    setPower(50);
+    ui();
+    if (onlineMode && onlineRole === 'host') sendOnlineState();
+    scheduleBotTurn();
+    return;
+  }
+
   const firstHitLegal = firstHit !== null && (
     groups[me]
       ? grp(firstHit.n) === groups[me] || (firstHit.n === 8 && eightBallReadyAtShot)
@@ -1066,7 +1227,10 @@ function shoot(contactPoint = strikePoint) {
   shotFollowSpin = -shotPoint.y * sp;
   const group = groups[turn];
   eightBallReadyAtShot = !!group && !balls.some((b) => b.on && b.n !== 8 && b.n > 0 && grp(b.n) === group);
+  shotTargetBall = gameMode === GAME_MODES.nineBall ? lowestBallOnTable() : null;
   firstHit = null;
+  railContactAfterFirstHit = false;
+  ballsRailContactedAfterFirstHit = new Set();
   requestSound('cue', sp / 23);
   lastRollingSampleAt = performance.now();
   cue.vx = Math.cos(aim) * sp;
@@ -1119,6 +1283,10 @@ function segmentIsClear(start, end, ignoredBall) {
 }
 
 function botTargets() {
+  if (gameMode === GAME_MODES.nineBall) {
+    const target = lowestBallOnTable();
+    return balls.filter((ball) => ball.on && ball.n === target);
+  }
   const group = groups[1];
   if (!group) return balls.filter((ball) => ball.on && ball !== cue && ball.n !== 8);
   const groupBalls = balls.filter((ball) => ball.on && ball !== cue && grp(ball.n) === group);
@@ -1305,13 +1473,13 @@ function drawBall(b, x, y) {
     g.fillStyle = c;
     g.fillRect(-BR, -5, 2 * BR, 10);
   }
-  if (b.n > 0) {
+  if (b.n > 0 && (gameMode === GAME_MODES.nineBall || selectedBallSkin !== 'unmarked-balls')) {
     g.fillStyle = WHITE;
     g.beginPath();
-    g.arc(0, 0, 4.6, 0, 7);
+    g.arc(0, 0, 5, 0, 7);
     g.fill();
     g.fillStyle = '#111';
-    g.font = 'bold 7px system-ui,sans-serif';
+    g.font = 'bold 6.8px system-ui,sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(b.n, 0, 0.5);
@@ -1916,8 +2084,8 @@ document.getElementById('rematch').addEventListener('click', () => {
   if (onlineMode) {
     if (onlineRole === 'host') {
       // host initiates rematch — send signal then start
-      window.FeltoraOnline.send({ type: 'rematch' });
-      newGame();
+      window.FeltoraOnline.send({ type: 'rematch', mode: gameMode });
+      newGame({ mode: gameMode });
       sendOnlineState();
     } else {
       // guest requests rematch — send signal with name, wait for host to start
@@ -1934,7 +2102,7 @@ document.getElementById('rematch').addEventListener('click', () => {
       }, 30000);
     }
   } else {
-    newGame();
+    newGame({ mode: gameMode });
   }
 });
 function adjustAim(direction) {
@@ -2121,6 +2289,11 @@ document.getElementById('play-bot').addEventListener('click', (event) => {
   event.currentTarget.setAttribute('aria-expanded', String(!cfg.hidden));
 });
 
+document.getElementById('game-mode').addEventListener('change', (event) => {
+  gameMode = normalizeGameMode(event.currentTarget.value);
+  updateGameModeLabels();
+});
+
 function updateLobbyOpponent() {
   const secondSeat = document.querySelectorAll('.room-seat')[1];
   const name  = secondSeat.querySelector('.seat-copy strong');
@@ -2145,6 +2318,7 @@ function updateLobbyOpponent() {
 }
 
 document.getElementById('start-bot-match').addEventListener('click', () => {
+  gameMode = normalizeGameMode(document.getElementById('game-mode').value);
   botDifficulty = document.getElementById('bot-difficulty').value;
   const mascot = window.FeltoraMascots.resolve(botMascot);
   botMode = true;
@@ -2305,6 +2479,8 @@ document.getElementById('play-online').addEventListener('click', () => {
 });
 
 document.getElementById('btn-create-room').addEventListener('click', () => {
+  gameMode = normalizeGameMode(document.getElementById('game-mode').value);
+  updateGameModeLabels();
   const btn = document.getElementById('btn-create-room');
   btn.disabled = true;
   btn.querySelector('span').textContent = 'Creating…';
@@ -2337,8 +2513,8 @@ document.getElementById('btn-create-room').addEventListener('click', () => {
       playerAvatars[1] = peerAvatar;
       updateAvatarDisplays();
       setTimeout(() => {
-        window.FeltoraOnline.send({ type: 'start-game' });
-        startOnlineGame();
+        window.FeltoraOnline.send({ type: 'start-game', mode: gameMode });
+        startOnlineGame(gameMode);
       }, 600);
     },
     () => handlePeerLeft(),
@@ -2431,11 +2607,11 @@ document.getElementById('join-code-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') document.getElementById('btn-join-room').click();
 });
 
-function startOnlineGame() {
+function startOnlineGame(mode) {
   stopSpotsPolling();
   remoteStateReceivedAt = 0;
   remoteStateInterval = 1000 / 20;
-  newGame();
+  newGame({ mode });
   document.getElementById('voice-toggle-btn').hidden = false;
   window.FeltoraOnline.updateVoiceUI();
   if (onlineRole === 'host') sendOnlineState();
@@ -2512,6 +2688,7 @@ function sendOnlineState() {
   if (!onlineMode || onlineRole !== 'host') return;
   window.FeltoraOnline.send({
     type: 'state',
+    mode: gameMode,
     balls: balls.map((b) => ({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, on: b.on })),
     state, turn, groups, groupBallNumbers, extraShots, foulCounts, msg, winner, turnRemaining,
     aim:   aim,
@@ -2521,7 +2698,7 @@ function sendOnlineState() {
 
 function handleOnlineMsg(msg_) {
   if (msg_.type === 'start-game') {
-    startOnlineGame();
+    startOnlineGame(msg_.mode);
     return;
   }
   if (msg_.type === 'rematch') {
@@ -2531,7 +2708,7 @@ function handleOnlineMsg(msg_) {
     rematchBtn.disabled = false;
     remoteStateReceivedAt = 0;
     remoteStateInterval = 1000 / 20;
-    newGame();
+    newGame({ mode: msg_.mode });
     return;
   }
   if (msg_.type === 'rematch-request' && onlineRole === 'host') {
@@ -2552,6 +2729,12 @@ function handleOnlineMsg(msg_) {
       if (interval > 0) remoteStateInterval = remoteStateInterval * 0.75 + interval * 0.25;
     }
     remoteStateReceivedAt = receivedAt;
+    if (msg_.mode) {
+      gameMode = normalizeGameMode(msg_.mode);
+      const modeSelector = document.getElementById('game-mode');
+      if (modeSelector) modeSelector.value = gameMode;
+      updateGameModeLabels();
+    }
     if (msg_.balls) {
       msg_.balls.forEach((bd, i) => {
         if (!balls[i]) return;
@@ -3232,10 +3415,14 @@ document.getElementById('btn-signout').addEventListener('click', () => {
 window.addEventListener('DOMContentLoaded', () => { void bootAuth(); }, { once: true });
 requestAnimationFrame(frame);
 
-// ── Win card screenshot ─────────────────────────────────────────
-async function createWinCard() {
-  const winnerName = playerNames[winner] || 'Player';
-  const loserName  = playerNames[1 - winner] || 'Opponent';
+// ── Match-result card for community posts ────────────────────────
+async function createResultCard(result) {
+  const localWon = result === 'win' || result === 'loss'
+    ? result === 'win'
+    : winner === onlineLocalPlayer;
+  const localName = playerNames[onlineLocalPlayer] || 'Player';
+  const opponentName = playerNames[1 - onlineLocalPlayer] || 'Opponent';
+  const modeName = gameMode === GAME_MODES.nineBall ? '9-BALL' : '8-BALL';
   const W2 = 640, H2 = 360;
   const oc = document.createElement('canvas');
   oc.width  = W2 * 2; // 2x for sharpness
@@ -3265,9 +3452,9 @@ async function createWinCard() {
   ctx.beginPath(); ctx.moveTo(0, H2 * 0.28); ctx.lineTo(W2, H2 * 0.28); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, H2 * 0.72); ctx.lineTo(W2, H2 * 0.72); ctx.stroke();
 
-  // glow behind winner name
+  // glow behind result
   const glow = ctx.createRadialGradient(W2 / 2, H2 / 2, 10, W2 / 2, H2 / 2, 200);
-  glow.addColorStop(0,   'rgba(0,240,168,0.18)');
+  glow.addColorStop(0, localWon ? 'rgba(0,240,168,0.18)' : 'rgba(245,200,66,0.16)');
   glow.addColorStop(1,   'rgba(0,240,168,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W2, H2);
@@ -3277,19 +3464,26 @@ async function createWinCard() {
   ctx.textAlign = 'center';
   ctx.fillText('🎱', W2 / 2, H2 * 0.22);
 
-  // winner name
+  // local player and match outcome
   ctx.font = 'bold 36px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#00f0a8';
-  ctx.shadowColor = 'rgba(0,240,168,0.6)';
+  ctx.fillStyle = localWon ? '#00f0a8' : '#f2c230';
+  ctx.shadowColor = localWon ? 'rgba(0,240,168,0.6)' : 'rgba(245,200,66,0.45)';
   ctx.shadowBlur = 18;
-  ctx.fillText(winnerName, W2 / 2, H2 * 0.48);
+  ctx.fillText(localWon ? 'FRAME WON' : 'FRAME LOST', W2 / 2, H2 * 0.45);
   ctx.shadowBlur = 0;
 
-  // "beats" line
+  // players and mode
   ctx.font = '500 15px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.fillText(`beat ${loserName}`, W2 / 2, H2 * 0.58);
+  ctx.fillText(
+    localWon ? `${localName} beat ${opponentName}` : `${opponentName} took the frame from ${localName}`,
+    W2 / 2,
+    H2 * 0.56
+  );
+  ctx.font = '800 12px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.68)';
+  ctx.fillText(modeName, W2 / 2, H2 * 0.66);
 
   // FELTORA watermark
   ctx.font = 'bold 11px system-ui, sans-serif';
@@ -3297,46 +3491,20 @@ async function createWinCard() {
   ctx.letterSpacing = '0.18em';
   ctx.fillText('FELTORA · pool-game-gamma.vercel.app', W2 / 2, H2 * 0.92);
 
-  // gold trophy
+  // result mark
   ctx.font = '28px system-ui';
-  ctx.fillText('🏆', W2 / 2, H2 * 0.78);
+  ctx.fillText(localWon ? '🏆' : '🎱', W2 / 2, H2 * 0.80);
 
   // export
   const blob = await new Promise((res) => oc.toBlob(res, 'image/png'));
-  if (!blob) throw new Error('The win card image could not be created.');
+  if (!blob) throw new Error('The match result card image could not be created.');
   return blob;
 }
 
-window.FeltoraGame = Object.assign(window.FeltoraGame || {}, { createWinCard: createWinCard });
-
-async function saveWinCard() {
-  const winnerName = playerNames[winner] || 'Player';
-  const loserName = playerNames[1 - winner] || 'Opponent';
-  const blob = await createWinCard();
-  const fileName = `feltora-win-${winnerName.replace(/\s+/g, '-').toLowerCase()}-${Date.now()}.png`;
-  const file = typeof File === 'function' ? new File([blob], fileName, { type: 'image/png' }) : null;
-
-  if (file && typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({
-        files: [file],
-        title: `${winnerName} wins on FELTORA!`,
-        text: `${winnerName} just beat ${loserName} in 8-ball pool on FELTORA 🎱`
-      });
-      return;
-    } catch (err) {
-      if (err?.name === 'AbortError') return;
-    }
-  }
-  // fallback: download
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = fileName;
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-
-document.getElementById('btn-share-win')?.addEventListener('click', () => saveWinCard().catch(console.warn));
+window.FeltoraGame = Object.assign(window.FeltoraGame || {}, {
+  createResultCard: createResultCard,
+  playMessageNotification: () => requestSound('notification')
+});
 
 // ── Tutorial system ──────────────────────────────────────────
 const TUTORIAL_STEPS = [

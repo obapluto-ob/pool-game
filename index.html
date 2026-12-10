@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-  <link rel="stylesheet" href="css/styles.css?v=20261107-v13">
+  <link rel="stylesheet" href="css/styles.css?v=20261210-v16">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/logo.svg">
 </head>
@@ -270,7 +270,7 @@
           <div class="hero">
             <div>
               <div class="hero-eyebrow">FELTORA · The Clubhouse</div>
-              <h1>8-Ball Pool</h1>
+              <h1 id="lobby-mode-name">8-Ball Pool</h1>
               <p class="hero-sub">Compete. Hustle. Win.</p>
             </div>
             <div class="hero-right">
@@ -315,6 +315,15 @@
               <span>Play vs Bot</span>
               <span class="meta">🤖</span>
             </button>
+          </div>
+
+          <div class="game-mode-picker">
+            <label for="game-mode">Game mode</label>
+            <select id="game-mode">
+              <option value="8ball">Classic 8-Ball</option>
+              <option value="9ball">9-Ball</option>
+            </select>
+            <p>9-Ball: hit the lowest number first; pocket the 9 legally to win.</p>
           </div>
 
           <!-- Online config panel -->
@@ -407,11 +416,11 @@
           </section>
 
           <div class="lobby-quick-rules">
-            <span class="lqr-item">♧ Classic 8-ball</span>
+            <span class="lqr-item" id="lobby-rule-mode">♧ Classic 8-ball</span>
             <span class="lqr-sep">·</span>
-            <span class="lqr-item">⚑ Fouls = 2 shots</span>
+            <span class="lqr-item" id="lobby-rule-foul">⚑ Fouls = 2 shots</span>
             <span class="lqr-sep">·</span>
-            <span class="lqr-item">8 Scratch = loss</span>
+            <span class="lqr-item" id="lobby-rule-end">8 Scratch = loss</span>
             <button class="lqr-tutorial-btn" id="how-to-play-btn" type="button">Tutorial ↗</button>
           </div>
         </main>
@@ -909,6 +918,10 @@
                       <span class="phone-app-title" id="phone-chat-name">Chat</span>
                       <span></span>
                     </div>
+                    <div class="phone-chat-status" id="phone-chat-status" role="status" aria-live="polite" hidden>
+                      <span id="phone-chat-status-text"></span>
+                      <button id="phone-chat-retry" type="button">Retry</button>
+                    </div>
                     <div id="phone-chat-messages" style="flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;background:#050a08;"></div>
                     <div style="display:flex;gap:6px;padding:8px;background:rgba(0,0,0,0.4);border-top:1px solid rgba(255,255,255,0.06);">
                       <input id="phone-chat-input" type="text" placeholder="Message..." maxlength="200" style="flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:7px 12px;color:#fff;font-size:0.68rem;outline:none;">
@@ -1123,6 +1136,7 @@
             </div>
           </div>
           <textarea class="compose-textarea" id="compose-text" maxlength="280" placeholder="What's on your mind? (280 chars max)"></textarea>
+          <p class="compose-result-note" id="compose-result-note" hidden>Suggested caption is editable. Post it as-is or make it your own.</p>
           <div class="compose-image-upload">
             <label class="compose-image-button">📷 Add a photo
               <input class="compose-image-input" id="compose-image" type="file" accept="image/jpeg,image/png,image/webp">
@@ -1205,8 +1219,7 @@
 
         <div class="result-actions">
           <button class="action-btn primary" id="rematch" type="button">Rematch</button>
-          <button class="action-btn" id="btn-share-win" type="button" hidden>📸 Share Win</button>
-          <button class="action-btn" id="btn-post-community" type="button">🌐 Community</button>
+          <button class="action-btn" id="btn-post-community" type="button">Share to Community</button>
           <button class="action-btn" id="results-lobby" type="button">Lobby</button>
         </div>
       </div>
@@ -1244,13 +1257,13 @@
   <script src="src/auth.js?v=20261107-v15" defer></script>
   <script src="src/icons.js?v=20261107-v5" defer></script>
   <script src="src/mascots.js?v=20261107-v5" defer></script>
-  <script src="src/online.js?v=20261107-v5" defer></script>
-  <script src="src/game.js?v=20261107-v14" defer></script>
-  <script src="src/community.js?v=20261107-v14" defer></script>
+  <script src="src/online.js?v=20261210-v6" defer></script>
+  <script src="src/game.js?v=20261210-v18" defer></script>
+  <script src="src/community.js?v=20261210-v16" defer></script>
   <script src="src/onboarding.js?v=20261107-v9" defer></script>
-  <script src="src/firebase.js?v=20261107-v9" defer></script>
-  <script src="src/store.js?v=20261107-v5" defer></script>
-  <script src="src/phone.js?v=20261107-v17" defer></script>
+  <script src="src/firebase.js?v=20261210-v11" defer></script>
+  <script src="src/store.js?v=20261210-v8" defer></script>
+  <script src="src/phone.js?v=20261210-v19" defer></script>
   <script>
     // Interactive logo — click spins the 8-ball and strikes the cue
     function triggerLogoSpin(el) {

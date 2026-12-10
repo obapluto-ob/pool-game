@@ -4,7 +4,8 @@ const MAX_COMMUNITY_IMAGE_LENGTH = 140000;
 const MAX_COMMUNITY_IMAGE_FILE_SIZE = 12 * 1024 * 1024;
 let communityFilter = 'all';
 let composeType = 'chat';
-let pendingWinImage = null;
+let composeResult = null;
+let pendingPostImage = null;
 let composeImageRequest = 0;
 let composeImageBusy = false;
 let communityPosts = [];
@@ -13,10 +14,58 @@ let communityFollows = {};
 let communityListener = null;
 let communitySupporters = {};
 let activeTournament = null;
+const COMMUNITY_RESULT_CAPTIONS = {
+  win: [
+    'The table said “nice shot.” I said “I know.” 😎',
+    'One frame, one victory, absolutely no humble replaying that last shot.',
+    'Cue in hand, bragging rights secured. Who is next?',
+    'The 8-ball found its home. My victory dance found the lobby.',
+    'A little focus, a lucky bounce, and a very satisfied winner.',
+    'That felt good. Rematch anyone?'
+  ],
+  loss: [
+    'The table won this round. I am requesting an immediate rematch.',
+    'I came, I cued, I learned where not to aim. Next frame is mine.',
+    'A bold strategy called “almost had it.” Run it back?',
+    'The 8-ball had other plans. I will be discussing this with the table.',
+    'Not a loss, just a very detailed scouting report for next time.',
+    'One frame closer to becoming the player who never misses. Rematch?'
+  ]
+};
+const communityUsedResultCaptions = { win: [], loss: [] };
 const COMMUNITY_BLOCKED_PATTERNS = [
   /\b(fuck|shit|bitch|nigga|nigger|cunt|asshole|bastard|whore|slut|faggot|retard)\b/i,
   /\b(kill\s+your?self|kys|go\s+die)\b/i
 ];
+
+function communitySuggestedResultCaption(result) {
+  const outcome = result === 'win' ? 'win' : 'loss';
+  const candidates = COMMUNITY_RESULT_CAPTIONS[outcome];
+  const storageKey = 'feltora:community-result-captions:' + outcome;
+  let used = communityUsedResultCaptions[outcome].slice();
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (Array.isArray(stored)) used = stored.filter(function(caption) {
+      return candidates.includes(caption);
+    });
+  } catch (error) {
+    console.warn('Could not read recent result captions:', error);
+  }
+  let available = candidates.filter(function(caption) { return !used.includes(caption); });
+  if (!available.length) {
+    used = [];
+    available = candidates.slice();
+  }
+  const caption = available[Math.floor(Math.random() * available.length)];
+  const nextUsed = used.concat(caption).slice(-candidates.length);
+  communityUsedResultCaptions[outcome] = nextUsed;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(nextUsed));
+  } catch (error) {
+    console.warn('Could not save recent result captions:', error);
+  }
+  return caption;
+}
 
 function communityTextIsBlocked(text) {
   const normalized = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -189,7 +238,9 @@ function communityRenderFeed() {
     const liked = !!(uid && likes[uid]);
     const followed = !!(uid && communityFollows[uid] && communityFollows[uid][post.authorUid]);
     const canDelete = !!(uid && post.authorUid === uid);
-    const label = typeLabel[post.type] || typeLabel.chat;
+    const isLossPost = post.result === 'loss';
+    const label = isLossPost ? '🎱 Frame lost' : (typeLabel[post.type] || typeLabel.chat);
+    const badgeType = isLossPost ? 'loss' : (post.type || 'chat');
     const deleteBtn = canDelete
       ? '<button class="feed-delete" data-id="' + escapeHtml(post.id) + '" title="Delete" aria-label="Delete post">&#x2715;</button>'
       : '';
@@ -218,7 +269,7 @@ function communityRenderFeed() {
 
     return '<article class="feed-card" data-id="' + escapeHtml(post.id) + '">'
       + '<div class="feed-card-top">'
-      + '<span class="feed-type-badge feed-type-' + escapeHtml(post.type || 'chat') + '">' + label + '</span>'
+      + '<span class="feed-type-badge feed-type-' + escapeHtml(badgeType) + '">' + label + '</span>'
       + '<span class="feed-meta">' + escapeHtml(post.author || 'Player') + ' <span class="verified-badge" title="Registered player">&#x2714;</span>'
       + '<span class="community-rank-badge">' + escapeHtml(rankName) + '</span>'
       + (supporterIcon ? '<span class="community-supporter-badge" title="FELTORA supporter">' + supporterIcon + '</span>' : '')
@@ -239,13 +290,14 @@ function communityRenderFeed() {
   }).join('');
 }
 
-async function communityPost(body, type, image) {
+async function communityPost(body, type, image, matchResult) {
   const me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
   const uid = window.FeltoraAuth && window.FeltoraAuth.uid();
   if (!me || !uid) throw new Error('Sign in again before publishing your post.');
   if (!window.FeltoraFirebase) throw new Error('Community service is unavailable. Try again later.');
   if (!body.trim()) throw new Error('Write a message before publishing your post.');
   if (!['win', 'bug', 'idea', 'chat'].includes(type)) throw new Error('Choose a valid post type.');
+  if (matchResult != null && !['win', 'loss'].includes(matchResult)) throw new Error('Choose a valid match result.');
   if (communityTextIsBlocked(body)) {
     throw new Error('Post blocked: this wording was recently blocked under our respectful-community guidelines. Please edit it before sharing.');
   }
@@ -259,6 +311,7 @@ async function communityPost(body, type, image) {
     type: type,
     ts: Date.now()
   };
+  if (matchResult === 'win' || matchResult === 'loss') post.result = matchResult;
   if (image) {
     if (typeof image !== 'string' || image.length > MAX_COMMUNITY_IMAGE_LENGTH
         || !/^data:image\/jpeg;base64,/.test(image)) {
@@ -367,7 +420,7 @@ function communityShowImagePreview(dataUrl, status) {
 function communityClearImage() {
   composeImageRequest++;
   composeImageBusy = false;
-  pendingWinImage = null;
+  pendingPostImage = null;
   const input = document.getElementById('compose-image');
   if (input) input.value = '';
   communityShowImagePreview(null, '');
@@ -377,6 +430,7 @@ function communityClearImage() {
 
 function communitySetComposeType(type) {
   composeType = type;
+  composeResult = null;
   document.querySelectorAll('.compose-type-btn').forEach(function(btn) {
     const active = btn.dataset.type === type;
     btn.classList.toggle('active', active);
@@ -384,12 +438,15 @@ function communitySetComposeType(type) {
   });
 }
 
-function communityStartComposer(type, text) {
+function communityStartComposer(type, text, result) {
   communitySetComposeType(type || 'chat');
+  composeResult = result === 'win' || result === 'loss' ? result : null;
   communityClearImage();
   const textarea = document.getElementById('compose-text');
   textarea.value = text || '';
   document.getElementById('compose-chars').textContent = String(280 - textarea.value.length);
+  const resultNote = document.getElementById('compose-result-note');
+  if (resultNote) resultNote.hidden = !composeResult;
   composePanel.hidden = false;
   composePanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   textarea.focus({ preventScroll: true });
@@ -573,6 +630,8 @@ document.getElementById('compose-cancel').addEventListener('click', function() {
   document.getElementById('compose-chars').textContent = '280';
   communityClearImage();
   communitySetComposeType('chat');
+  const resultNote = document.getElementById('compose-result-note');
+  if (resultNote) resultNote.hidden = true;
 });
 
 document.getElementById('compose-text').addEventListener('input', function(event) {
@@ -582,6 +641,8 @@ document.getElementById('compose-text').addEventListener('input', function(event
 document.querySelectorAll('.compose-type-btn').forEach(function(btn) {
   btn.addEventListener('click', function() {
     communitySetComposeType(btn.dataset.type);
+    const resultNote = document.getElementById('compose-result-note');
+    if (resultNote) resultNote.hidden = true;
   });
 });
 
@@ -596,7 +657,7 @@ document.getElementById('compose-image').addEventListener('change', async functi
   try {
     const image = await communityPrepareImage(file);
     if (request !== composeImageRequest) return;
-    pendingWinImage = image;
+    pendingPostImage = image;
     communityShowImagePreview(image, 'Photo ready to post.');
   } catch (error) {
     if (request !== composeImageRequest) return;
@@ -614,6 +675,7 @@ document.getElementById('compose-image-remove').addEventListener('click', commun
 
 document.getElementById('compose-submit').addEventListener('click', async function() {
   const body = document.getElementById('compose-text').value;
+  const submittedResult = composeResult;
   if (!body.trim()) { document.getElementById('compose-text').focus(); return; }
   if (communityTextIsBlocked(body)) {
     communityShowStatus('Post blocked: this wording was recently blocked under our respectful-community guidelines. Please edit it before sharing.');
@@ -626,13 +688,18 @@ document.getElementById('compose-submit').addEventListener('click', async functi
   submitBtn.disabled = true;
   submitBtn.textContent = 'Posting…';
   try {
-    const published = await communityPost(body, composeType, pendingWinImage);
+    const published = await communityPost(body, composeType, pendingPostImage, composeResult);
     if (!published) throw new Error('Your post could not be published. Try again.');
     composePanel.hidden = true;
     document.getElementById('compose-text').value = '';
     document.getElementById('compose-chars').textContent = '280';
     communityClearImage();
     communitySetComposeType('chat');
+    const resultNote = document.getElementById('compose-result-note');
+    if (resultNote) resultNote.hidden = true;
+    communityShowStatus(submittedResult
+      ? 'Your result was posted to the Clubhouse.'
+      : 'Your post was published to the Clubhouse.');
     if (typeof announceGameAction === 'function') announceGameAction('Posted to the Clubhouse!', 2500);
   } catch (error) {
     console.error('Community post failed:', error);
@@ -652,29 +719,35 @@ if (communityResultBtn) {
   communityResultBtn.addEventListener('click', async function() {
     if (typeof showScreen === 'function') showScreen('community');
     communityRenderFeed();
-    const won = typeof winner !== 'undefined' && winner !== null && winner !== -1
-      && typeof onlineLocalPlayer !== 'undefined' && winner === onlineLocalPlayer;
-    if (!won) return;
-    if (!communityRequireAccount('share a win')) {
-      communityShowStatus('Sign in or create an account to share your win.');
+    const hasResult = typeof winner !== 'undefined' && winner !== null && winner !== -1
+      && typeof onlineLocalPlayer !== 'undefined';
+    if (!hasResult) {
+      communityShowStatus('The match result is not available to share.');
       return;
     }
-    communityStartComposer('win', 'Just won a match on FELTORA!');
+    const result = winner === onlineLocalPlayer ? 'win' : 'loss';
+    const postType = result === 'win' ? 'win' : 'chat';
+    if (!communityRequireAccount('share a match result')) {
+      communityShowStatus('Sign in or create an account to share your match result.');
+      return;
+    }
+    communityStartComposer(postType, communitySuggestedResultCaption(result), result);
     const submitBtn = document.getElementById('compose-submit');
     composeImageBusy = true;
     submitBtn.disabled = true;
     communityShowImagePreview(null, '');
     try {
-      if (!window.FeltoraGame || !window.FeltoraGame.createWinCard) {
-        throw new Error('The win card is unavailable. You can still publish your win without a photo.');
+      if (!window.FeltoraGame || !window.FeltoraGame.createResultCard) {
+        communityShowStatus('Caption ready. You can publish it without a match card.');
+        return;
       }
-      const card = await window.FeltoraGame.createWinCard();
-      pendingWinImage = await communityPrepareImage(card);
-      communityShowImagePreview(pendingWinImage, 'Win card attached.');
+      const card = await window.FeltoraGame.createResultCard(result);
+      pendingPostImage = await communityPrepareImage(card);
+      communityShowImagePreview(pendingPostImage, 'Match card attached.');
       communityShowStatus('');
     } catch (error) {
-      console.warn('Win card could not be attached:', error);
-      communityShowStatus(error.message || 'The win card could not be attached. You can still publish your win without a photo.');
+      console.warn('Match result card could not be attached:', error);
+      communityShowStatus('Caption ready. The match card could not be attached, but you can still publish.');
     } finally {
       composeImageBusy = false;
       submitBtn.disabled = false;

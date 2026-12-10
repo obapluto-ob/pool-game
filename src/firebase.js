@@ -139,7 +139,7 @@
     });
   }
 
-  function fbListenAuthenticated(path, onData, onError) {
+  function fbListenAuthenticated(path, onData, onError, onOpen) {
     var closed = false;
     var source = null;
     var errorReported = false;
@@ -150,6 +150,10 @@
     }).then(function(token) {
       if (closed) return;
       source = new EventSource(fbUrl(path, token));
+      source.onopen = function() {
+        errorReported = false;
+        if (onOpen) onOpen();
+      };
       ['put', 'patch'].forEach(function(eventName) {
         source.addEventListener(eventName, function(event) {
           try {
@@ -177,7 +181,7 @@
     };
   }
 
-  function fbListenDMs(toUser, onMessages, onError) {
+  function fbListenDMs(toUser, onMessages, onError, onOpen) {
     var auth = window.FeltoraAuth;
     if (!auth || !auth.currentUser()) {
       if (onError) onError(new Error('Sign in to read private messages.'));
@@ -206,7 +210,7 @@
           }
         }
         onMessages(sortedMessages(messageState));
-      }, onError);
+      }, onError, onOpen);
     }).catch(function(error) {
       if (!closed && onError) onError(error);
     });

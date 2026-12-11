@@ -4839,17 +4839,15 @@
 
     function loadTargets() {
       const myName = me();
-      targetsEl.innerHTML = '<span class="term-hint">Loading online players…</span>';
-      if (!window.FeltoraFirebase) { targetsEl.innerHTML = '<span class="term-hint">Firebase unavailable</span>'; return; }
-      // read raw /online so DDoS writes don’t permanently hide players
-      window.FeltoraFirebase.get('/online').then(function(data) {
+      targetsEl.innerHTML = '<span class="term-hint">Scanning…</span>';
+      if (!window.FeltoraFirebase) { targetsEl.innerHTML = '<span class="term-hint">Firebase unavailable</span>'; return Promise.resolve(); }
+      return window.FeltoraFirebase.get('/online').then(function(data) {
         targetsEl.innerHTML = '';
         if (!data) { targetsEl.innerHTML = '<span class="term-hint">No other targets online</span>'; return; }
         var now = Date.now();
         var online = Object.keys(data).filter(function(u) {
           if (u === myName) return false;
           var d = data[u];
-          // accept both {ts,online} format and plain true
           if (typeof d === 'object') return d.online !== false && (now - (d.ts||0)) < 300000;
           return !!d;
         });
@@ -5138,6 +5136,23 @@
         if (tab === 'shop') renderShop();
       });
     });
+
+    // refresh button
+    var refreshBtn = document.getElementById('term-refresh-targets');
+    if (refreshBtn) refreshBtn.addEventListener('click', function() {
+      refreshBtn.textContent = '⟳ Scanning…';
+      refreshBtn.disabled = true;
+      loadTargets().finally(function() {
+        refreshBtn.textContent = '⟳ Refresh';
+        refreshBtn.disabled = false;
+      });
+    });
+
+    // auto-refresh targets every 15s while terminal is open
+    var _targetRefreshTimer = setInterval(function() {
+      var attackPanel = document.getElementById('term-panel-attack');
+      if (attackPanel && !attackPanel.hidden) loadTargets();
+    }, 15000);
 
     document.querySelectorAll('.term-tool-btn').forEach(function(btn) {
       btn.addEventListener('click', function() {

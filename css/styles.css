@@ -7388,6 +7388,8 @@ input, textarea, select { font-size: 16px !important; }
 .term-log-gain { color:#30d158; }
 .term-log-loss { color:#ff453a; }
 .term-log-hack { color:#aaa; }
+.term-refresh-btn { font-size:11px; padding:4px 10px; background:rgba(0,240,100,0.12); border:1px solid rgba(0,240,100,0.3); border-radius:6px; color:#00f064; cursor:pointer; font-weight:700; }
+.term-refresh-btn:disabled { opacity:.5; cursor:default; }
 .terminal-tabs { display:flex; border-top:1px solid #1a1a1a; border-bottom:1px solid #1a1a1a; flex-shrink:0; }
 .term-tab { flex:1; padding:8px 4px; background:none; border:none; color:#888; font-size:12px; cursor:pointer; }
 .term-tab.active { color:#00f064; border-bottom:2px solid #00f064; }

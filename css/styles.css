@@ -7569,6 +7569,7 @@ input, textarea, select { font-size: 16px !important; }
   flex-direction: column;
   overflow: hidden;
   overscroll-behavior: none;
+  touch-action: pan-x;
 }
 #phone-home.active { display: flex; }
 .phone-pages-wrap {

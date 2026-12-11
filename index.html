@@ -1158,7 +1158,7 @@
                     <div><input id="phone-contact-search" type="search" maxlength="18" autocomplete="off" placeholder="Enter exact username"><button id="phone-contact-add" type="button">Add</button></div>
                     <p id="phone-contact-status" role="status" aria-live="polite"></p>
                   </div>
-                  <div class="phone-contacts-layout">
+                  <div class="phone-contacts-layout" id="phone-contacts-layout">
                     <div id="phone-contacts-list" class="phone-contacts-list"></div>
                     <nav id="phone-contacts-index" class="phone-contacts-index" aria-label="Jump to contacts section"></nav>
                   </div>
@@ -1172,7 +1172,7 @@
                       <span id="phone-chat-status-text"></span>
                       <button id="phone-chat-retry" type="button">Retry</button>
                     </div>
-                    <div id="phone-chat-messages" style="flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;background:#050a08;"></div>
+                    <div id="phone-chat-messages" class="phone-chat-messages"></div>
                     <div class="chat-composer">
                       <div id="phone-chat-attachment-info" class="chat-attachment-info" hidden></div>
                       <div id="phone-chat-emoji-picker" class="chat-emoji-picker" data-chat-kind="dm" hidden>

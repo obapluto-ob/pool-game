@@ -1132,7 +1132,9 @@
     chatView.dataset.friend = friendId;
     setActiveChatComposer('dm:' + friendId);
     var contacts = document.getElementById('phone-contacts-list');
+    var contactsLayout = document.getElementById('phone-contacts-layout');
     if (contacts) contacts.style.display = 'none';
+    if (contactsLayout) contactsLayout.style.display = 'none';
     chatView.style.display = 'flex';
 
     // close previous listener
@@ -4016,8 +4018,10 @@
       if (chatBack) {
         var cv = document.getElementById('phone-chat-view');
         var cl = document.getElementById('phone-contacts-list');
+        var cLayout = document.getElementById('phone-contacts-layout');
         if (cv) cv.style.display = 'none';
         if (cl) cl.style.display = 'flex';
+        if (cLayout) cLayout.style.display = 'flex';
         phoneNavigateBack('contacts');
       }
       if (sendBtn) {

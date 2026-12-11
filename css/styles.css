@@ -4500,6 +4500,7 @@ h1 {
 .phone-message-thread > small { align-self: start; color: var(--muted); font-size: .52rem; white-space: nowrap; }
 .phone-contacts-layout { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .phone-contacts-list { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 8px; overflow-y: auto; padding: 8px 5px 8px 8px; }
+.phone-chat-messages { flex: 1; overflow-y: auto; padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; background: #050a08; }
 .phone-contact-section { display: grid; gap: 6px; }
 .phone-contact-section h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 3px 6px; color: var(--accent); background: rgba(5,10,8,.92); font-size: .62rem; }
 .phone-contacts-index { display: flex; flex: 0 0 20px; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 5px 0; touch-action: none; }
@@ -5074,30 +5075,32 @@ h1 {
 .phone-msg {
   display: flex;
   flex-direction: column;
-  max-width: 80%;
+  max-width: 78%;
+  gap: 2px;
 }
 .phone-msg.mine  { align-self: flex-end; align-items: flex-end; }
 .phone-msg.theirs { align-self: flex-start; align-items: flex-start; }
 .phone-msg-bubble {
   position: relative;
   display: block;
-  padding: 7px 10px;
-  border-radius: 16px;
-  font-size: 0.68rem;
-  line-height: 1.4;
+  padding: 8px 12px;
+  border-radius: 18px;
+  font-size: 0.82rem;
+  line-height: 1.45;
   word-break: break-word;
 }
 .phone-msg.mine .phone-msg-bubble { background: var(--accent); color: #050a08; }
-.phone-msg.theirs .phone-msg-bubble { background: rgba(255,255,255,0.1); color: #fff; }
+.phone-msg.theirs .phone-msg-bubble { background: rgba(255,255,255,0.12); color: #fff; }
 .phone-msg.cluster-end.mine .phone-msg-bubble::after,
 .phone-msg.cluster-end.theirs .phone-msg-bubble::after { content: ''; position: absolute; bottom: 1px; width: 9px; height: 11px; }
 .phone-msg.cluster-end.mine .phone-msg-bubble::after { right: -5px; background: var(--accent); clip-path: polygon(0 0,100% 100%,0 78%); }
-.phone-msg.cluster-end.theirs .phone-msg-bubble::after { left: -5px; background: rgba(255,255,255,0.1); clip-path: polygon(100% 0,0 100%,100% 78%); }
+.phone-msg.cluster-end.theirs .phone-msg-bubble::after { left: -5px; background: rgba(255,255,255,0.12); clip-path: polygon(100% 0,0 100%,100% 78%); }
 .phone-msg.cluster-middle .phone-msg-bubble { border-radius: 12px; }
 .phone-msg-receipt { display: inline-flex; align-items: center; margin-top: 1px; color: rgba(255,255,255,.42); }
 .phone-msg-receipt.is-read { color: #55aaff; }
 .phone-msg-receipt .fi { width: 13px; height: 13px; }
-.phone-msg time { font-size: 0.52rem; color: rgba(255,255,255,0.3); margin-top: 2px; padding: 0 4px; }
+.phone-msg time { font-size: 0.62rem; color: rgba(255,255,255,0.35); padding: 0 4px; }
+.phone-msg .msg-react-btn { align-self: flex-end; margin-top: 1px; }
 .phone-msg .chat-media-image,
 .fchat-msg .chat-media-image { display: block; max-width: min(230px, 72vw); max-height: 240px; border-radius: 10px; object-fit: cover; }
 .phone-msg .chat-media-video,

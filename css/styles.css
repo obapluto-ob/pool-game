@@ -7571,6 +7571,7 @@ input, textarea, select { font-size: 16px !important; }
   scrollbar-width: none;
   overscroll-behavior-x: contain;
   overscroll-behavior-y: none;
+  touch-action: pan-x;
 }
 .phone-pages-wrap::-webkit-scrollbar { display: none; }
 .phone-app-page {
@@ -7583,6 +7584,7 @@ input, textarea, select { font-size: 16px !important; }
   padding: 10px 6px 0;
   box-sizing: border-box;
   overflow: hidden;
+  touch-action: pan-x;
 }
 .phone-app-page .phone-app-grid {
   display: grid;

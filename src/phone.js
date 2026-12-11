@@ -2498,6 +2498,14 @@
         if (!grid) return; // dock icons not draggable
         window.clearTimeout(longPressTimer);
         longPressTarget = target;
+        var _pdX = event.clientX, _pdY = event.clientY;
+        app.addEventListener('pointermove', function _cancelOnSwipe(e) {
+          if (Math.abs(e.clientX - _pdX) > 8 || Math.abs(e.clientY - _pdY) > 8) {
+            window.clearTimeout(longPressTimer);
+            longPressTarget = null;
+            app.removeEventListener('pointermove', _cancelOnSwipe);
+          }
+        });
         longPressTimer = window.setTimeout(function() {
           if (!longPressTarget) return;
           enterEditMode();

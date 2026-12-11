@@ -1585,7 +1585,7 @@
         var scaleX = Math.max(.04, Math.min(1, sourceBounds.width / Math.max(1, viewRect.width)));
         var scaleY = Math.max(.04, Math.min(1, sourceBounds.height / Math.max(1, viewRect.height)));
         nextView.animate([
-          { transform: 'scale(' + scaleX + ',' + scaleY + ')', opacity: .35, transformOrigin: originX + 'px ' + originY + 'px' },
+          { transform: 'scale(' + scaleX + ',' + scaleY + ')', opacity: 1, transformOrigin: originX + 'px ' + originY + 'px' },
           { transform: 'scale(1,1)', opacity: 1, transformOrigin: originX + 'px ' + originY + 'px' }
         ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
       } else {
@@ -4704,23 +4704,23 @@
     var fbListen = window.FeltoraFirebase ? function(p, cb) { return window.FeltoraFirebase.listen(p, cb); } : null;
     const ATTACKS = {
       ping:       {name:'Ping Flood',  defDmg:5,  xpDrain:0,  xpCost:0,   creditReward:2,  msg:'Flooding target with ICMP packets…'},
-      inject:     {name:'SQL Inject',  defDmg:0,  xpDrain:10, xpCost:30,  creditReward:5,  msg:'Injecting malicious queries…'},
-      bruteforce: {name:'Brute Force', defDmg:15, xpDrain:0,  xpCost:60,  creditReward:8,  msg:'Cycling through 10M password combos…'},
-      ransomware: {name:'Ransomware',  defDmg:0,  xpDrain:0,  xpCost:150, creditReward:20, cosmetic:true, msg:'Encrypting target cosmetics…'},
-      rootkit:    {name:'Rootkit',     defDmg:0,  xpDrain:0,  xpCost:40,  creditReward:6,  spy:true, msg:'Installing persistent rootkit…'},
-      ddos:       {name:'DDoS',        defDmg:20, xpDrain:0,  xpCost:100, creditReward:12, msg:'Launching distributed flood…'}
+      inject:     {name:'SQL Inject',  defDmg:0,  xpDrain:10, xpCost:0,   creditReward:5,  msg:'Injecting malicious queries…'},
+      bruteforce: {name:'Brute Force', defDmg:15, xpDrain:0,  xpCost:0,   creditReward:8,  msg:'Cycling through 10M password combos…'},
+      ransomware: {name:'Ransomware',  defDmg:0,  xpDrain:0,  xpCost:0,   creditReward:20, cosmetic:true, msg:'Encrypting target cosmetics…'},
+      rootkit:    {name:'Rootkit',     defDmg:0,  xpDrain:0,  xpCost:0,   creditReward:6,  spy:true, msg:'Installing persistent rootkit…'},
+      ddos:       {name:'DDoS',        defDmg:20, xpDrain:0,  xpCost:0,   creditReward:12, msg:'Launching distributed flood…'}
     };
     const DEFENSES = {
-      firewall: {name:'Firewall',    defBonus:5,  xpCost:50},
-      proxy:    {name:'Proxy Chain', deflect:0.3, xpCost:80},
-      honeypot: {name:'Honeypot',    trap:true,   xpCost:120},
-      encrypt:  {name:'Encrypt All', defBonus:10, xpCost:200}
+      firewall: {name:'Firewall',    defBonus:5,  xpCost:0},
+      proxy:    {name:'Proxy Chain', deflect:0.3, xpCost:0},
+      honeypot: {name:'Honeypot',    trap:true,   xpCost:0},
+      encrypt:  {name:'Encrypt All', defBonus:10, xpCost:0}
     };
     const FIRMWARE = {
-      proxyx:    {name:'ProxyX',      deflect:0.5, creditCost:30,  desc:'Deflects 50% of attacks'},
-      vpnshield: {name:'VPN Shield',  defBonus:20, creditCost:50,  desc:'+20 DEF permanently'},
-      ghostmode: {name:'Ghost Mode',  ghost:true,  creditCost:80,  desc:'Hides you from Radar'},
-      trapwire:  {name:'Trap Wire',   autowire:true,creditCost:120, desc:'Auto counter-hack on any hit'}
+      proxyx:    {name:'ProxyX',      deflect:0.5, creditCost:0,   desc:'Deflects 50% of attacks'},
+      vpnshield: {name:'VPN Shield',  defBonus:20, creditCost:0,   desc:'+20 DEF permanently'},
+      ghostmode: {name:'Ghost Mode',  ghost:true,  creditCost:0,   desc:'Hides you from Radar'},
+      trapwire:  {name:'Trap Wire',   autowire:true,creditCost:0,  desc:'Auto counter-hack on any hit'}
     };
 
     function loadStats() {
@@ -4933,7 +4933,7 @@
           el.className = 'term-shop-status installed';
           if (btn) btn.disabled = true;
         } else {
-          el.textContent = FIRMWARE[key].creditCost+' Credits';
+          el.textContent = 'Free';
           el.className = 'term-shop-status';
         }
       });
@@ -4968,8 +4968,6 @@
         const def = DEFENSES[key];
         if (!def) return;
         if (stats.upgrades.includes(key)) { print(def.name+' already installed.', 'term-info'); return; }
-        if (stats.xp < def.xpCost) { print('Need '+def.xpCost+' XP for '+def.name, 'term-err'); return; }
-        stats.xp -= def.xpCost;
         stats.upgrades.push(key);
         if (def.defBonus) stats.def += def.defBonus;
         saveStats(stats); refreshUI();
@@ -4985,8 +4983,6 @@
         const fw = FIRMWARE[key];
         if (!fw) return;
         if (stats.firmware.includes(key)) { print(fw.name+' already installed.', 'term-info'); return; }
-        if (stats.credits < fw.creditCost) { print('Need '+fw.creditCost+' Credits for '+fw.name+'. Earn credits by landing hits.', 'term-err'); return; }
-        stats.credits -= fw.creditCost;
         stats.firmware.push(key);
         if (fw.defBonus) stats.def += fw.defBonus;
         saveStats(stats); refreshUI();

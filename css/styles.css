@@ -3929,7 +3929,7 @@ h1 {
 .phone-dock::before { content: ''; position: absolute; top: -4px; left: 18%; right: 18%; height: 1px; background: rgba(255,255,255,.2); }
 
 @keyframes phone-app-open {
-  from { opacity: .35; transform: scale(.88); border-radius: 28px; }
+  from { opacity: 1; transform: scale(.88); border-radius: 28px; }
   to { opacity: 1; transform: scale(1); border-radius: 0; }
 }
 @keyframes phone-app-wiggle {

@@ -4739,15 +4739,22 @@
     function loadStats() {
       const u = me() || 'guest';
       const raw = localStorage.getItem('feltora-terminal-v2_'+u);
-      return raw ? JSON.parse(raw) : {atk:10,def:10,xp:0,level:1,credits:0,tools:[],upgrades:[],firmware:[],log:[]};
+      return raw ? JSON.parse(raw) : {atk:10,def:10,xp:0,level:1,credits:0,tools:[],upgrades:[],firmware:[],log:[],txLog:[],attackedBy:{}};
     }
     function saveStats(s) {
       const u = me() || 'guest';
+      if (!s.txLog) s.txLog = [];
+      if (!s.attackedBy) s.attackedBy = {};
       localStorage.setItem('feltora-terminal-v2_'+u, JSON.stringify(s));
-      // mirror to Firebase so other players see real stats
       if (u !== 'guest' && typeof fbSet === 'function') {
-        fbSet('/player-stats/'+u, {atk:s.atk, def:s.def, xp:s.xp, level:s.level, credits:s.credits, upgrades:s.upgrades, firmware:s.firmware});
+        fbSet('/player-stats/'+u, {atk:s.atk, def:s.def, xp:s.xp, level:s.level, credits:s.credits, upgrades:s.upgrades, firmware:s.firmware, attackedBy:s.attackedBy});
       }
+    }
+    // record every XP/credit movement with source
+    function addTx(type, amount, source) {
+      if (!stats.txLog) stats.txLog = [];
+      stats.txLog.unshift({ts:Date.now(), type:type, amount:amount, source:source});
+      if (stats.txLog.length > 100) stats.txLog.pop();
     }
 
     const screen    = document.getElementById('terminal-screen');
@@ -4791,10 +4798,19 @@
 
     function renderLog() {
       logList.innerHTML = '';
-      stats.log.forEach(function(e) {
+      // merge hack log + tx log sorted by time
+      var all = (stats.log || []).map(function(e) { return {ts:e.ts, text:e.msg, kind:'hack'}; })
+        .concat((stats.txLog || []).map(function(e) {
+          var sign = e.amount > 0 ? '+' : '';
+          var label = e.type === 'xp' ? 'XP' : 'Credits';
+          return {ts:e.ts, text:sign+e.amount+' '+label+' ← '+e.source, kind: e.amount < 0 ? 'loss' : 'gain'};
+        }))
+        .sort(function(a,b) { return b.ts - a.ts; })
+        .slice(0, 80);
+      all.forEach(function(e) {
         const d = document.createElement('div');
-        d.className = 'term-log-entry';
-        d.textContent = new Date(e.ts).toLocaleTimeString()+' — '+e.msg;
+        d.className = 'term-log-entry term-log-'+e.kind;
+        d.textContent = new Date(e.ts).toLocaleTimeString()+' — '+e.text;
         logList.appendChild(d);
       });
     }
@@ -4871,6 +4887,7 @@
             if (steal > 0 && typeof fbSet === 'function') {
               fbSet('/player-stats/'+target+'/credits', (d.credits||0) - steal);
               stats.credits += steal;
+              addTx('credits', steal, 'SQL Inject on @'+target);
               saveStats(stats); refreshUI();
               print('SQL Inject: stole '+steal+' credits from '+target+'!', 'term-ok');
             }
@@ -4885,6 +4902,8 @@
       stats.xp += xpEarned;
       stats.credits += atk.creditReward || 2;
       stats.level = Math.floor(stats.xp / 100) + 1;
+      addTx('xp', xpEarned, 'hacked @'+target);
+      addTx('credits', atk.creditReward||2, 'hacked @'+target);
       saveStats(stats); refreshUI();
       print('HIT CONFIRMED on '+target+'! +'+xpEarned+' XP, +'+(atk.creditReward||2)+' Credits', 'term-ok');
       if (stats.level > prevLevel) {
@@ -4922,6 +4941,54 @@
       screen.appendChild(btn);
       screen.scrollTop = screen.scrollHeight;
     }
+
+    function showExposeBtn(attacker, toolName, timesHit, dmg, xpDrain) {
+      const existing = document.getElementById('term-expose-btn');
+      if (existing) existing.remove();
+      const btn = document.createElement('button');
+      btn.id = 'term-expose-btn';
+      btn.className = 'term-brag-btn term-expose-btn';
+      if (timesHit > 1) {
+        // same tool used again — dump move, expose them
+        btn.textContent = '💩 Expose Dump Move';
+        btn.addEventListener('click', function() {
+          btn.disabled = true;
+          btn.textContent = 'Posting…';
+          const body = '💩 @'+attacker+' tried '+toolName+' on me AGAIN (x'+timesHit+'). My system already adapted. Rookie move. #FELTORA #exposed #dumpHacker';
+          if (window.FeltoraCommunity && window.FeltoraCommunity.post) {
+            window.FeltoraCommunity.post(body, 'chat').then(function() {
+              btn.textContent = '✅ Exposed!';
+              print('Dump move exposed on the feed. Everyone knows.', 'term-ok');
+              setTimeout(function() { btn.remove(); }, 3000);
+            }).catch(function(e) {
+              btn.disabled = false; btn.textContent = '💩 Expose Dump Move';
+              print('Post failed: '+(e && e.message || e), 'term-err');
+            });
+          } else { btn.textContent = '❌ Feed unavailable'; }
+        });
+      } else {
+        // first hit — post recovery challenge
+        btn.textContent = '🛡️ Post Recovery';
+        btn.addEventListener('click', function() {
+          btn.disabled = true;
+          btn.textContent = 'Posting…';
+          var lossText = (dmg > 0 ? '-'+dmg+' DEF' : '') + (xpDrain > 0 ? (dmg > 0 ? ', ' : '')+'-'+xpDrain+' XP stolen' : '');
+          const body = '🛡️ Just got hit by @'+attacker+' using '+toolName+(lossText?' ('+lossText+')':'')+'. Patching up and coming back stronger. Watch your back. #FELTORA #recovery';
+          if (window.FeltoraCommunity && window.FeltoraCommunity.post) {
+            window.FeltoraCommunity.post(body, 'chat').then(function() {
+              btn.textContent = '✅ Posted!';
+              print('Recovery post up. Community sees your grind.', 'term-ok');
+              setTimeout(function() { btn.remove(); }, 3000);
+            }).catch(function(e) {
+              btn.disabled = false; btn.textContent = '🛡️ Post Recovery';
+              print('Post failed: '+(e && e.message || e), 'term-err');
+            });
+          } else { btn.textContent = '❌ Feed unavailable'; }
+        });
+      }
+      screen.appendChild(btn);
+      screen.scrollTop = screen.scrollHeight;
+    }
     function listenIncoming() {
       const myName = me();
       if (!myName || typeof fbListen !== 'function') return;
@@ -4941,10 +5008,21 @@
         if (!latest || Date.now()-latest.ts > 10000) return;
         const atk = ATTACKS[latest.tool] || {name:latest.tool, defDmg:5, creditReward:2};
 
-        // --- alert via Trace ---
-        traceLog('hack', latest.from+' tried '+atk.name+' on you');
+        // track how many times this tool was used on us
+        if (!stats.attackedBy) stats.attackedBy = {};
+        var toolKey = latest.from+'_'+latest.tool;
+        var timesHit = (stats.attackedBy[toolKey] || 0) + 1;
+        stats.attackedBy[toolKey] = timesHit;
 
-        // --- skill-based defense ---
+        // if same tool used before, auto-boost DEF against it (account learns)
+        var adaptBonus = 0;
+        if (timesHit > 1) {
+          adaptBonus = Math.min(10, timesHit * 3);
+          stats.def += adaptBonus;
+          print('ADAPTIVE DEFENSE: your system learned '+atk.name+' pattern. +'+adaptBonus+' DEF auto-applied.', 'term-ok');
+        }
+
+        traceLog('hack', latest.from+' tried '+atk.name+' on you');
         const blocked  = Math.random() < blockChance();
         const deflected = !blocked && Math.random() < deflectChance();
 
@@ -4962,14 +5040,18 @@
         } else {
           let dmg = atk.defDmg || 0;
           stats.def = Math.max(0, stats.def - dmg);
-          if (atk.xpDrain) stats.xp = Math.max(0, stats.xp - atk.xpDrain);
+          if (atk.xpDrain) {
+            stats.xp = Math.max(0, stats.xp - atk.xpDrain);
+            addTx('xp', -atk.xpDrain, '@'+latest.from+' used '+atk.name);
+          }
           saveStats(stats); refreshUI();
-          print('HIT: '+latest.from+' used '+atk.name+' on you! -'+dmg+' DEF', 'term-err');
+          print('HIT: '+latest.from+' used '+atk.name+' on you! -'+dmg+' DEF'+(atk.xpDrain?' -'+atk.xpDrain+' XP stolen':''), 'term-err');
           addLog('Hit by '+latest.from+' with '+atk.name+' (-'+dmg+' DEF)');
           showToast('🚨 @'+latest.from+' hacked you with '+atk.name+'! -'+dmg+' DEF');
-          // write notification so victim sees it even outside terminal
           if (typeof fbSet === 'function') fbSet('/notifications/'+myName, {from:latest.from, tool:atk.name, dmg:dmg, ts:Date.now()});
           if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:myName, result:'hit', tool:latest.tool, earned:(atk.creditReward||2), ts:Date.now()});
+          // show expose button — victim can post the dump move
+          showExposeBtn(latest.from, atk.name, timesHit, dmg, atk.xpDrain||0);
           // Trap Wire auto counter
           if (stats.firmware.includes('trapwire') && typeof fbPush === 'function') {
             const counterTool = latest.tool || 'ping';

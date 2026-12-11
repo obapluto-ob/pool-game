@@ -4091,61 +4091,35 @@
     var total = pages.length;
     var cur = 0;
 
-    function goTo(idx, animate) {
+    function goTo(idx, smooth) {
       idx = Math.max(0, Math.min(total - 1, idx));
       cur = idx;
-      wrap.style.transition = animate === false ? 'none' : 'transform 0.32s cubic-bezier(.4,0,.2,1)';
-      wrap.style.transform = 'translateX(-' + (cur * 100) + '%)';
-      pages.forEach(function(p, i) { p.classList.toggle('page-active', i === cur); });
+      wrap.scrollTo({ left: idx * wrap.offsetWidth, behavior: smooth === false ? 'auto' : 'smooth' });
+      updateDots(idx);
+    }
+
+    function updateDots(idx) {
+      pages.forEach(function(p, i) { p.classList.toggle('page-active', i === idx); });
       if (dots) dots.querySelectorAll('.phone-page-dot').forEach(function(d, i) {
-        d.classList.toggle('active', i === cur);
+        d.classList.toggle('active', i === idx);
       });
     }
+
+    // update dots on scroll (native scroll-snap handles the actual swiping)
+    var scrollTimer;
+    wrap.addEventListener('scroll', function() {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(function() {
+        var idx = Math.round(wrap.scrollLeft / Math.max(1, wrap.offsetWidth));
+        if (idx !== cur) { cur = idx; updateDots(cur); }
+      }, 50);
+    }, { passive: true });
 
     // dot tap
     if (dots) dots.addEventListener('click', function(e) {
       var dot = e.target.closest('.phone-page-dot');
       if (dot) goTo(parseInt(dot.dataset.dot, 10));
     });
-
-    // swipe left/right between pages
-    var startX = 0, startY = 0, dragging = false, axis = null;
-    wrap.addEventListener('pointerdown', function(e) {
-      if (e.target.closest('[data-open]')) return;
-      startX = e.clientX; startY = e.clientY;
-      dragging = true; axis = null;
-      wrap.setPointerCapture && wrap.setPointerCapture(e.pointerId);
-    }, {passive: true});
-    wrap.addEventListener('pointermove', function(e) {
-      if (!dragging) return;
-      var dx = e.clientX - startX;
-      var dy = e.clientY - startY;
-      // determine axis on first significant move
-      if (!axis) {
-        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
-        axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
-      }
-      if (axis === 'y') return; // let vertical scroll happen normally
-      e.preventDefault();
-      wrap.style.transition = 'none';
-      wrap.style.transform = 'translateX(calc(-' + (cur * 100) + '% + ' + dx + 'px))';
-    }, {passive: false});
-    wrap.addEventListener('pointerup', function(e) {
-      if (!dragging) return;
-      dragging = false;
-      var dx = e.clientX - startX;
-      if (axis === 'x') {
-        if (dx < -40) goTo(cur + 1);
-        else if (dx > 40) goTo(cur - 1);
-        else goTo(cur);
-      } else {
-        goTo(cur); // snap back
-      }
-      axis = null;
-    }, {passive: true});
-    wrap.addEventListener('pointercancel', function() {
-      dragging = false; axis = null; goTo(cur);
-    }, {passive: true});
 
     goTo(0, false);
   }

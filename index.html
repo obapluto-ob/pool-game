@@ -766,107 +766,121 @@
                 <!-- Home screen -->
                 <div class="phone-view active" id="phone-home">
                   <div class="phone-wallpaper"></div>
-                  <div class="phone-app-grid">
-                    <button class="phone-app-icon" data-open="feltora" aria-label="FELTORA">
-                      <span class="pai-art pai-feltora"><img src="assets/logo.svg" alt=""></span>
-                      <span>FELTORA</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="messages" aria-label="Messages">
-                      <span class="pai-art pai-messages" data-icon="message" data-icon-size="26"></span>
-                      <span>Messages</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="activity" aria-label="Wallet activity and notifications">
-                      <span class="pai-art pai-notifications" data-icon="bell" data-icon-size="26"></span>
-                      <span>Activity</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="notes" aria-label="Notes">
-                      <span class="pai-art pai-notes" data-icon="notes" data-icon-size="26"></span>
-                      <span>Notes</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="camera" aria-label="Camera">
-                      <span class="pai-art pai-camera" data-icon="camera" data-icon-size="26"></span>
-                      <span>Camera</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="music" aria-label="Music">
-                      <span class="pai-art pai-music" data-icon="music" data-icon-size="26"></span>
-                      <span>Music</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="gallery" aria-label="Gallery">
-                      <span class="pai-art pai-gallery" data-icon="gallery" data-icon-size="26"></span>
-                      <span>Gallery</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="settings" aria-label="Settings">
-                      <span class="pai-art pai-settings" data-icon="settings" data-icon-size="26"></span>
-                      <span>Settings</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="contacts" aria-label="Contacts">
-                      <span class="pai-art pai-contacts" data-icon="contacts" data-icon-size="26"></span>
-                      <span>Contacts</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="radio" aria-label="Radio">
-                      <span class="pai-art pai-radio" data-icon="radio" data-icon-size="26"></span>
-                      <span>Radio</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="mpesa" aria-label="Wallet">
-                      <span class="pai-art pai-wallet" data-icon="wallet" data-icon-size="26"></span>
-                      <span>Wallet</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="store" aria-label="Store">
-                      <span class="pai-art pai-store" data-icon="store" data-icon-size="26"></span>
-                      <span>Store</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="weather" aria-label="Weather">
-                      <span class="pai-art pai-weather" data-icon="weather" data-icon-size="26"></span>
-                      <span>Weather</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="browser" aria-label="Browser">
-                      <span class="pai-art pai-browser" data-icon="browser" data-icon-size="26"></span>
-                      <span>Browser</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="orion" aria-label="Orion AI">
-                      <span class="pai-art pai-orion" data-icon="ai" data-icon-size="26"></span>
-                      <span>Orion AI</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="feltorachat" aria-label="FeltoraChat">
-                      <span class="pai-art pai-fchat" data-icon="chat" data-icon-size="26"></span>
-                      <span>FeltoraChat</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="stopwatch" aria-label="Stopwatch">
-                      <span class="pai-art pai-stopwatch"></span>
-                      <span>Stopwatch</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="snake" aria-label="Snake">
-                      <span class="pai-art pai-snake"></span>
-                      <span>Snake</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="trivia" aria-label="Trivia">
-                      <span class="pai-art pai-trivia"></span>
-                      <span>Trivia</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="calculator" aria-label="Calculator">
-                      <span class="pai-art pai-calculator"></span>
-                      <span>Calculator</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="vault" aria-label="Crypto Vault">
-                      <span class="pai-art pai-vault"></span>
-                      <span>Vault</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="calls" aria-label="Calls">
-                      <span class="pai-art pai-calls"></span>
-                      <span>Calls</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="trace" aria-label="Trace">
-                      <span class="pai-art pai-trace"></span>
-                      <span>Trace</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="radar" aria-label="Radar">
-                      <span class="pai-art pai-radar"></span>
-                      <span>Radar</span>
-                    </button>
-                    <button class="phone-app-icon" data-open="terminal" aria-label="Terminal">
-                      <span class="pai-art pai-terminal"></span>
-                      <span>Terminal</span>
-                    </button>
+                  <div class="phone-pages-wrap" id="phone-pages-wrap">
+                    <!-- Page 1: Core apps -->
+                    <div class="phone-app-page" data-page="0">
+                      <div class="phone-app-grid">
+                        <button class="phone-app-icon" data-open="feltora" aria-label="FELTORA">
+                          <span class="pai-art pai-feltora"><img src="assets/logo.svg" alt=""></span>
+                          <span>FELTORA</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="messages" aria-label="Messages">
+                          <span class="pai-art pai-messages" data-icon="message" data-icon-size="26"></span>
+                          <span>Messages</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="calls" aria-label="Calls">
+                          <span class="pai-art pai-calls"></span>
+                          <span>Calls</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="contacts" aria-label="Contacts">
+                          <span class="pai-art pai-contacts" data-icon="contacts" data-icon-size="26"></span>
+                          <span>Contacts</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="feltorachat" aria-label="FeltoraChat">
+                          <span class="pai-art pai-fchat" data-icon="chat" data-icon-size="26"></span>
+                          <span>FeltoraChat</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="music" aria-label="Music">
+                          <span class="pai-art pai-music" data-icon="music" data-icon-size="26"></span>
+                          <span>Music</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="camera" aria-label="Camera">
+                          <span class="pai-art pai-camera" data-icon="camera" data-icon-size="26"></span>
+                          <span>Camera</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="gallery" aria-label="Gallery">
+                          <span class="pai-art pai-gallery" data-icon="gallery" data-icon-size="26"></span>
+                          <span>Gallery</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="mpesa" aria-label="Wallet">
+                          <span class="pai-art pai-wallet" data-icon="wallet" data-icon-size="26"></span>
+                          <span>Wallet</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="store" aria-label="Store">
+                          <span class="pai-art pai-store" data-icon="store" data-icon-size="26"></span>
+                          <span>Store</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="activity" aria-label="Activity">
+                          <span class="pai-art pai-notifications" data-icon="bell" data-icon-size="26"></span>
+                          <span>Activity</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="radio" aria-label="Radio">
+                          <span class="pai-art pai-radio" data-icon="radio" data-icon-size="26"></span>
+                          <span>Radio</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="weather" aria-label="Weather">
+                          <span class="pai-art pai-weather" data-icon="weather" data-icon-size="26"></span>
+                          <span>Weather</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="browser" aria-label="Browser">
+                          <span class="pai-art pai-browser" data-icon="browser" data-icon-size="26"></span>
+                          <span>Browser</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="notes" aria-label="Notes">
+                          <span class="pai-art pai-notes" data-icon="notes" data-icon-size="26"></span>
+                          <span>Notes</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="settings" aria-label="Settings">
+                          <span class="pai-art pai-settings" data-icon="settings" data-icon-size="26"></span>
+                          <span>Settings</span>
+                        </button>
+                      </div>
+                    </div>
+                    <!-- Page 2: New apps -->
+                    <div class="phone-app-page" data-page="1">
+                      <div class="phone-app-grid">
+                        <button class="phone-app-icon" data-open="terminal" aria-label="Terminal">
+                          <span class="pai-art pai-terminal"></span>
+                          <span>Terminal</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="radar" aria-label="Radar">
+                          <span class="pai-art pai-radar"></span>
+                          <span>Radar</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="trace" aria-label="Trace">
+                          <span class="pai-art pai-trace"></span>
+                          <span>Trace</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="vault" aria-label="Crypto Vault">
+                          <span class="pai-art pai-vault"></span>
+                          <span>Vault</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="snake" aria-label="Snake">
+                          <span class="pai-art pai-snake"></span>
+                          <span>Snake</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="trivia" aria-label="Trivia">
+                          <span class="pai-art pai-trivia"></span>
+                          <span>Trivia</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="calculator" aria-label="Calculator">
+                          <span class="pai-art pai-calculator"></span>
+                          <span>Calculator</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="stopwatch" aria-label="Stopwatch">
+                          <span class="pai-art pai-stopwatch"></span>
+                          <span>Stopwatch</span>
+                        </button>
+                        <button class="phone-app-icon" data-open="orion" aria-label="Orion AI">
+                          <span class="pai-art pai-orion" data-icon="ai" data-icon-size="26"></span>
+                          <span>Orion AI</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="phone-page-dots" id="phone-page-dots">
+                    <span class="phone-page-dot active" data-dot="0"></span>
+                    <span class="phone-page-dot" data-dot="1"></span>
                   </div>
                   <div class="phone-dock">
                     <button class="phone-app-icon dock-icon" data-open="feltora" aria-label="FELTORA">
@@ -882,6 +896,7 @@
                       <span class="pai-art pai-music" data-icon="music" data-icon-size="27"></span>
                     </button>
                   </div>
+
                 </div>
 
                 <!-- FELTORA app inside phone -->

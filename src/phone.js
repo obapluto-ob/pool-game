@@ -4042,6 +4042,59 @@
   }
 
 
+  function initHomePages() {
+    var wrap = document.getElementById('phone-pages-wrap');
+    var dots = document.getElementById('phone-page-dots');
+    if (!wrap) return;
+    var pages = wrap.querySelectorAll('.phone-app-page');
+    var total = pages.length;
+    var cur = 0;
+
+    function goTo(idx, animate) {
+      idx = Math.max(0, Math.min(total - 1, idx));
+      cur = idx;
+      wrap.style.transition = animate === false ? 'none' : 'transform 0.32s cubic-bezier(.4,0,.2,1)';
+      wrap.style.transform = 'translateX(-' + (cur * 100) + '%)';
+      if (dots) dots.querySelectorAll('.phone-page-dot').forEach(function(d, i) {
+        d.classList.toggle('active', i === cur);
+      });
+    }
+
+    // dot tap
+    if (dots) dots.addEventListener('click', function(e) {
+      var dot = e.target.closest('.phone-page-dot');
+      if (dot) goTo(parseInt(dot.dataset.dot, 10));
+    });
+
+    // swipe
+    var startX = 0, startY = 0, dragging = false;
+    wrap.addEventListener('pointerdown', function(e) {
+      if (e.target.closest('[data-open]')) return;
+      startX = e.clientX; startY = e.clientY; dragging = true;
+      wrap.setPointerCapture && wrap.setPointerCapture(e.pointerId);
+    }, {passive: true});
+    wrap.addEventListener('pointermove', function(e) {
+      if (!dragging) return;
+      var dx = e.clientX - startX, dy = e.clientY - startY;
+      if (Math.abs(dy) > Math.abs(dx) + 6) { dragging = false; return; }
+      wrap.style.transition = 'none';
+      wrap.style.transform = 'translateX(calc(-' + (cur * 100) + '% + ' + dx + 'px))';
+    }, {passive: true});
+    wrap.addEventListener('pointerup', function(e) {
+      if (!dragging) return;
+      dragging = false;
+      var dx = e.clientX - startX;
+      if (dx < -40) goTo(cur + 1);
+      else if (dx > 40) goTo(cur - 1);
+      else goTo(cur);
+    }, {passive: true});
+    wrap.addEventListener('pointercancel', function() {
+      if (dragging) { dragging = false; goTo(cur); }
+    }, {passive: true});
+
+    goTo(0, false);
+  }
+
   function initPhoneApp() {
     var phoneApp = document.getElementById('phone-app');
     if (!phoneApp) return;
@@ -4049,6 +4102,7 @@
     initPhoneNotes();
     initPhoneGestures();
     initPhoneIconButtons();
+    initHomePages();
     initStopwatch();
     initSnake();
     initMusicApp();

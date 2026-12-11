@@ -1582,15 +1582,19 @@
         var viewRect = nextView.getBoundingClientRect();
         var originX = sourceBounds.x - viewRect.left;
         var originY = sourceBounds.y - viewRect.top;
-        var scaleX = Math.max(.04, Math.min(1, sourceBounds.width / Math.max(1, viewRect.width)));
-        var scaleY = Math.max(.04, Math.min(1, sourceBounds.height / Math.max(1, viewRect.height)));
         nextView.animate([
-          { transform: 'scale(1,1)', opacity: 1, transformOrigin: originX + 'px ' + originY + 'px' },
-          { transform: 'scale(1,1)', opacity: 1, transformOrigin: originX + 'px ' + originY + 'px' }
-        ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+          { opacity: 0.6, transform: 'scale(0.96)', transformOrigin: originX + 'px ' + originY + 'px' },
+          { opacity: 1,   transform: 'scale(1)',    transformOrigin: originX + 'px ' + originY + 'px' }
+        ], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'none' });
       } else {
         void nextView.offsetWidth;
         nextView.classList.add('phone-view-enter');
+        nextView.addEventListener('animationend', function onEnd() {
+          nextView.classList.remove('phone-view-enter');
+          nextView.removeEventListener('animationend', onEnd);
+        }, { once: true });
+        // fallback remove in case animationend doesn't fire
+        setTimeout(function() { nextView.classList.remove('phone-view-enter'); }, 350);
       }
     }
     if (id === 'gallery') renderPhoneGallery();

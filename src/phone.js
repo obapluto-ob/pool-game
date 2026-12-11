@@ -3417,121 +3417,69 @@
 
   // ── Crypto Vault (AES-256-GCM, Web Crypto API) ──────────────────
   function initVault() {
-    var VAULT_KEY = 'feltora-vault-v1';
-    var VAULT_SALT_KEY = 'feltora-vault-salt';
-    var sessionKey = null; // CryptoKey, held in memory only
+    var VAULT_KEY = 'feltora-vault-v2';
+    var VAULT_SALT_KEY = 'feltora-vault-salt-v2';
+    var sessionKey = null;
+    var pinBuffer = '';
+    var CAT_ICONS = { note:'📝', password:'🔑', card:'💳', id:'🪪', seed:'🌱' };
 
     function getEl(id) { return document.getElementById(id); }
-
-    function buf2hex(buf) {
-      return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
-    }
-    function hex2buf(hex) {
-      var arr = new Uint8Array(hex.length/2);
-      for (var i=0;i<arr.length;i++) arr[i]=parseInt(hex.slice(i*2,i*2+2),16);
-      return arr.buffer;
-    }
+    function buf2hex(buf) { return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join(''); }
+    function hex2buf(hex) { var a=new Uint8Array(hex.length/2); for(var i=0;i<a.length;i++) a[i]=parseInt(hex.slice(i*2,i*2+2),16); return a.buffer; }
     function b64(buf) { return btoa(String.fromCharCode.apply(null,new Uint8Array(buf))); }
-    function unb64(s) { var b=atob(s); var u=new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u.buffer; }
+    function unb64(s) { var b=atob(s),u=new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u.buffer; }
 
-    async function deriveKey(password, salt) {
+    async function deriveKey(pin, salt) {
       var enc = new TextEncoder();
-      var raw = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+      var raw = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']);
       return crypto.subtle.deriveKey(
-        { name:'PBKDF2', salt: salt, iterations:310000, hash:'SHA-256' },
+        { name:'PBKDF2', salt:salt, iterations:310000, hash:'SHA-256' },
         raw, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']
       );
     }
-
     async function encryptNote(plaintext) {
       var iv = crypto.getRandomValues(new Uint8Array(12));
-      var enc = new TextEncoder();
-      var ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv:iv }, sessionKey, enc.encode(plaintext));
-      return b64(iv.buffer) + '.' + b64(ct);
+      var ct = await crypto.subtle.encrypt({name:'AES-GCM',iv:iv}, sessionKey, new TextEncoder().encode(plaintext));
+      return b64(iv.buffer)+'.'+b64(ct);
     }
-
     async function decryptNote(ciphertext) {
-      var parts = ciphertext.split('.');
-      if (parts.length !== 2) throw new Error('Bad format');
-      var iv = new Uint8Array(unb64(parts[0]));
-      var ct = unb64(parts[1]);
-      var dec = new TextDecoder();
-      return dec.decode(await crypto.subtle.decrypt({ name:'AES-GCM', iv:iv }, sessionKey, ct));
+      var p = ciphertext.split('.'); if(p.length!==2) throw new Error('Bad format');
+      return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(unb64(p[0]))}, sessionKey, unb64(p[1])));
     }
+    function loadRaw() { try { return JSON.parse(localStorage.getItem(VAULT_KEY)||'[]'); } catch(e) { return []; } }
+    function saveRaw(n) { try { localStorage.setItem(VAULT_KEY, JSON.stringify(n)); } catch(e) {} }
 
-    function loadRawNotes() {
-      try { return JSON.parse(localStorage.getItem(VAULT_KEY) || '[]'); } catch(e) { return []; }
+    function updatePinDots() {
+      var dots = document.querySelectorAll('#vault-pin-dots span');
+      dots.forEach(function(d,i){ d.classList.toggle('filled', i < pinBuffer.length); });
     }
-    function saveRawNotes(notes) {
-      try { localStorage.setItem(VAULT_KEY, JSON.stringify(notes)); } catch(e) {}
-    }
-
     function setLockIndicator(locked) {
       var ind = getEl('vault-lock-indicator');
-      if (ind) { ind.textContent = locked ? '\ud83d\udd12 Locked' : '\ud83d\udd13 Unlocked'; }
+      if (ind) ind.textContent = locked ? 'Locked' : 'Unlocked';
     }
-
-    function showLockScreen(err) {
-      sessionKey = null;
+    function showError(msg) {
+      var e = getEl('vault-lock-error'); if(!e) return;
+      e.textContent = msg; e.hidden = false;
+      setTimeout(function(){ e.hidden=true; }, 2500);
+    }
+    function shakeDots() {
+      var d = getEl('vault-pin-dots'); if(!d) return;
+      d.classList.add('shake');
+      setTimeout(function(){ d.classList.remove('shake'); }, 400);
+    }
+    function showLockScreen() {
+      sessionKey = null; pinBuffer = '';
+      updatePinDots();
       setLockIndicator(true);
-      var ls = getEl('vault-lock-screen'); var ul = getEl('vault-unlocked');
-      if (ls) ls.hidden = false; if (ul) ul.hidden = true;
-      var ed = getEl('vault-editor'); if (ed) ed.hidden = true;
-      if (err) { var e=getEl('vault-lock-error'); if(e){e.textContent=err;e.hidden=false;} }
+      var label = getEl('vault-pin-label'); if(label) label.textContent = 'Enter PIN';
+      var ls=getEl('vault-lock-screen'), ul=getEl('vault-unlocked');
+      if(ls) ls.hidden=false; if(ul) ul.hidden=true;
+      var ed=getEl('vault-editor'); if(ed) ed.hidden=true;
     }
 
-    async function renderNotesList() {
-      var list = getEl('vault-notes-list'); if (!list) return;
-      var raw = loadRawNotes();
-      if (!raw.length) { list.innerHTML='<p class="vault-empty">No notes yet. Tap + New Note.</p>'; return; }
-      list.innerHTML = '';
-      for (var i=0;i<raw.length;i++) {
-        var note = raw[i];
-        var btn = document.createElement('button');
-        btn.className = 'vault-note-row';
-        btn.dataset.idx = i;
-        var title = note.title || 'Untitled';
-        var date = note.ts ? new Date(note.ts).toLocaleDateString() : '';
-        btn.innerHTML = '<span class="vault-note-title">\ud83d\udcdd ' + escapePhoneHtml(title) + '</span><span class="vault-note-date">' + date + '</span>';
-        list.appendChild(btn);
-      }
-    }
-
-    function openEditor(idx) {
-      var ed = getEl('vault-editor'); var nl = getEl('vault-notes-list');
-      if (!ed) return;
-      var raw = loadRawNotes();
-      var note = idx >= 0 ? raw[idx] : { title:'', body:'', ts: Date.now() };
-      ed.dataset.idx = idx;
-      var titleEl = getEl('vault-note-title'); var bodyEl = getEl('vault-note-body');
-      var statusEl = getEl('vault-editor-status');
-      if (statusEl) statusEl.hidden = true;
-      if (nl) nl.hidden = true;
-      ed.hidden = false;
-      // decrypt body
-      if (note.body && sessionKey) {
-        decryptNote(note.body).then(function(plain) {
-          if (titleEl) titleEl.value = note.title || '';
-          if (bodyEl) bodyEl.value = plain;
-        }).catch(function() {
-          if (statusEl) { statusEl.textContent='Could not decrypt note.'; statusEl.hidden=false; }
-        });
-      } else {
-        if (titleEl) titleEl.value = '';
-        if (bodyEl) bodyEl.value = '';
-      }
-    }
-
-    function closeEditor() {
-      var ed = getEl('vault-editor'); var nl = getEl('vault-notes-list');
-      if (ed) ed.hidden = true; if (nl) nl.hidden = false;
-    }
-
-    // Wire up buttons
-    var unlockBtn = getEl('vault-unlock-btn');
-    if (unlockBtn) unlockBtn.addEventListener('click', async function() {
-      var pw = (getEl('vault-password') || {}).value || '';
-      if (!pw) { var e=getEl('vault-lock-error'); if(e){e.textContent='Enter a password.';e.hidden=false;} return; }
+    async function tryUnlock() {
+      if (pinBuffer.length < 4) return;
+      var pin = pinBuffer; pinBuffer = ''; updatePinDots();
       try {
         var saltHex = localStorage.getItem(VAULT_SALT_KEY);
         var salt;
@@ -3541,87 +3489,124 @@
         } else {
           salt = new Uint8Array(hex2buf(saltHex));
         }
-        sessionKey = await deriveKey(pw, salt);
-        // verify: try decrypting first note if exists
-        var raw = loadRawNotes();
-        if (raw.length && raw[0].body) {
-          await decryptNote(raw[0].body); // throws if wrong password
-        }
-        var ls = getEl('vault-lock-screen'); var ul = getEl('vault-unlocked');
-        if (ls) ls.hidden = true; if (ul) ul.hidden = false;
+        sessionKey = await deriveKey(pin, salt);
+        var raw = loadRaw();
+        if (raw.length && raw[0].body) await decryptNote(raw[0].body);
+        var ls=getEl('vault-lock-screen'), ul=getEl('vault-unlocked');
+        if(ls) ls.hidden=true; if(ul) ul.hidden=false;
         setLockIndicator(false);
-        var errEl = getEl('vault-lock-error'); if (errEl) errEl.hidden = true;
-        var pwEl = getEl('vault-password'); if (pwEl) pwEl.value = '';
         renderNotesList();
       } catch(e) {
         sessionKey = null;
-        var errEl = getEl('vault-lock-error');
-        if (errEl) { errEl.textContent = 'Wrong password or vault is corrupted.'; errEl.hidden = false; }
+        shakeDots();
+        showError('Wrong PIN');
+        var label = getEl('vault-pin-label'); if(label) label.textContent = 'Wrong PIN — try again';
       }
-    });
-
-    var lockNowBtn = getEl('vault-lock-now');
-    if (lockNowBtn) lockNowBtn.addEventListener('click', function() { showLockScreen(); });
-
-    var newBtn = getEl('vault-new-btn');
-    if (newBtn) newBtn.addEventListener('click', function() { openEditor(-1); });
-
-    var notesList = getEl('vault-notes-list');
-    if (notesList) notesList.addEventListener('click', function(e) {
-      var row = e.target.closest('.vault-note-row');
-      if (row) openEditor(Number(row.dataset.idx));
-    });
-
-    var saveBtn = getEl('vault-save-btn');
-    if (saveBtn) saveBtn.addEventListener('click', async function() {
-      if (!sessionKey) return;
-      var ed = getEl('vault-editor');
-      var titleEl = getEl('vault-note-title'); var bodyEl = getEl('vault-note-body');
-      var statusEl = getEl('vault-editor-status');
-      var title = (titleEl && titleEl.value.trim()) || 'Untitled';
-      var body  = (bodyEl && bodyEl.value) || '';
-      try {
-        var encrypted = await encryptNote(body);
-        var raw = loadRawNotes();
-        var idx = ed ? Number(ed.dataset.idx) : -1;
-        var note = { title: title, body: encrypted, ts: Date.now() };
-        if (idx >= 0 && idx < raw.length) raw[idx] = note;
-        else raw.push(note);
-        saveRawNotes(raw);
-        closeEditor();
-        renderNotesList();
-      } catch(e) {
-        if (statusEl) { statusEl.textContent = 'Save failed: ' + (e.message||'unknown error'); statusEl.hidden = false; }
-      }
-    });
-
-    var deleteBtn = getEl('vault-delete-btn');
-    if (deleteBtn) deleteBtn.addEventListener('click', function() {
-      var ed = getEl('vault-editor');
-      var idx = ed ? Number(ed.dataset.idx) : -1;
-      if (idx < 0) { closeEditor(); return; }
-      var raw = loadRawNotes();
-      raw.splice(idx, 1);
-      saveRawNotes(raw);
-      closeEditor();
-      renderNotesList();
-    });
-
-    var cancelBtn = getEl('vault-cancel-btn');
-    if (cancelBtn) cancelBtn.addEventListener('click', closeEditor);
-
-    // Auto-lock after 5 min of inactivity
-    var autoLockTimer = null;
-    function resetAutoLock() {
-      clearTimeout(autoLockTimer);
-      if (sessionKey) autoLockTimer = setTimeout(function() { showLockScreen(); }, 5 * 60 * 1000);
     }
-    var vaultView = document.getElementById('phone-vault');
-    if (vaultView) vaultView.addEventListener('pointerdown', resetAutoLock);
+
+    // PIN pad input
+    var pinGrid = document.querySelector('.vault-pin-grid');
+    if (pinGrid) pinGrid.addEventListener('click', function(e) {
+      var key = e.target.closest('.vault-pin-key');
+      if (!key) return;
+      var k = key.dataset.k;
+      if (k === 'del') { pinBuffer = pinBuffer.slice(0,-1); updatePinDots(); return; }
+      if (k === '' || k === undefined) return;
+      if (pinBuffer.length >= 6) return;
+      pinBuffer += k;
+      updatePinDots();
+      if (pinBuffer.length >= 4) setTimeout(tryUnlock, 120);
+    });
+
+    async function renderNotesList() {
+      var list = getEl('vault-notes-list'); if(!list) return;
+      var raw = loadRaw();
+      if (!raw.length) { list.innerHTML='<p class="vault-empty">No secrets yet. Tap + New.</p>'; return; }
+      list.innerHTML = '';
+      for (var i=0;i<raw.length;i++) {
+        var n=raw[i];
+        var icon = CAT_ICONS[n.cat||'note']||'📝';
+        var preview = '';
+        if (n.body && sessionKey) {
+          try { var plain = await decryptNote(n.body); preview = plain.slice(0,40).replace(/\n/g,' '); } catch(e) {}
+        }
+        var btn = document.createElement('button');
+        btn.className = 'vault-note-row';
+        btn.dataset.idx = i;
+        btn.innerHTML = '<span class="vault-note-icon">'+icon+'</span>'
+          +'<span class="vault-note-info"><strong>'+escapePhoneHtml(n.title||'Untitled')+'</strong>'
+          +(preview?'<span>'+escapePhoneHtml(preview)+'</span>':'')+'</span>'
+          +'<span class="vault-note-date">'+( n.ts ? new Date(n.ts).toLocaleDateString([],{month:'short',day:'numeric'}) : '')+'</span>';
+        list.appendChild(btn);
+      }
+    }
+
+    function openEditor(idx) {
+      var ed=getEl('vault-editor'), nl=getEl('vault-notes-list'); if(!ed) return;
+      var raw=loadRaw();
+      var note = idx>=0 ? raw[idx] : {title:'',body:'',cat:'note',ts:Date.now()};
+      ed.dataset.idx = idx;
+      var titleEl=getEl('vault-note-title'), bodyEl=getEl('vault-note-body'), catEl=getEl('vault-note-cat');
+      var statusEl=getEl('vault-editor-status'); if(statusEl) statusEl.hidden=true;
+      if(nl) nl.hidden=true; ed.hidden=false;
+      if(catEl) catEl.value = note.cat||'note';
+      if(titleEl) titleEl.value = note.title||'';
+      if(bodyEl) bodyEl.value = '';
+      if(note.body && sessionKey) {
+        decryptNote(note.body).then(function(p){ if(bodyEl) bodyEl.value=p; }).catch(function(){
+          if(statusEl){statusEl.textContent='Could not decrypt.';statusEl.hidden=false;}
+        });
+      }
+    }
+    function closeEditor() {
+      var ed=getEl('vault-editor'),nl=getEl('vault-notes-list');
+      if(ed) ed.hidden=true; if(nl) nl.hidden=false;
+    }
+
+    var lockNowBtn=getEl('vault-lock-now'); if(lockNowBtn) lockNowBtn.addEventListener('click', showLockScreen);
+    var newBtn=getEl('vault-new-btn'); if(newBtn) newBtn.addEventListener('click', function(){ openEditor(-1); });
+    var notesList=getEl('vault-notes-list');
+    if(notesList) notesList.addEventListener('click', function(e){
+      var row=e.target.closest('.vault-note-row'); if(row) openEditor(Number(row.dataset.idx));
+    });
+    var saveBtn=getEl('vault-save-btn');
+    if(saveBtn) saveBtn.addEventListener('click', async function(){
+      if(!sessionKey) return;
+      var ed=getEl('vault-editor');
+      var title=(getEl('vault-note-title')||{}).value||'Untitled';
+      var body=(getEl('vault-note-body')||{}).value||'';
+      var cat=(getEl('vault-note-cat')||{}).value||'note';
+      var statusEl=getEl('vault-editor-status');
+      try {
+        var enc=await encryptNote(body);
+        var raw=loadRaw(); var idx=ed?Number(ed.dataset.idx):-1;
+        var note={title:title.trim()||'Untitled',body:enc,cat:cat,ts:Date.now()};
+        if(idx>=0&&idx<raw.length) raw[idx]=note; else raw.push(note);
+        saveRaw(raw); closeEditor(); renderNotesList();
+      } catch(e) {
+        if(statusEl){statusEl.textContent='Save failed.';statusEl.hidden=false;}
+      }
+    });
+    var deleteBtn=getEl('vault-delete-btn');
+    if(deleteBtn) deleteBtn.addEventListener('click', function(){
+      var ed=getEl('vault-editor'); var idx=ed?Number(ed.dataset.idx):-1;
+      if(idx<0){closeEditor();return;}
+      if(!window.confirm('Delete this secret?')) return;
+      var raw=loadRaw(); raw.splice(idx,1); saveRaw(raw); closeEditor(); renderNotesList();
+    });
+    var cancelBtn=getEl('vault-cancel-btn'); if(cancelBtn) cancelBtn.addEventListener('click', closeEditor);
+
+    // Auto-lock 5 min
+    var autoLockTimer=null;
+    function resetAutoLock(){ clearTimeout(autoLockTimer); if(sessionKey) autoLockTimer=setTimeout(showLockScreen, 300000); }
+    var vaultView=document.getElementById('phone-vault');
+    if(vaultView) vaultView.addEventListener('pointerdown', resetAutoLock);
   }
+
 
   // ── Internet Calls (WebRTC via PeerJS + Firebase signaling) ──────
   var activeCall = null, callPeer = null, callStream = null, callTimer = null, callSeconds = 0;
+  var _callPeerUsername = null;
   var incomingCallListener = null;
   var CALLS_PATH_PREFIX = '/calls/';
   var dialToneCtx = null, dialToneInterval = null;
@@ -3685,6 +3670,8 @@
     if (ringCtx) { try { ringCtx.close(); } catch(e) {} ringCtx = null; }
   }
 
+  var USSD_CODES = {"*100#": "💰 Airtime Balance: KSh 0.00\nExpiry: N/A\n\nDial *544# to check data.", "*544#": "📶 Data Balance: 0 MB\nExpiry: N/A\n\nDial *100# to check airtime.", "*#06#": "📱 IMEI: 359999999999999\n\nThis is your device identifier.", "*#0000#": "⚙️ FELTORA OS v4.0\nBuild: 6443d2a\nKernel: WebKit/537.36", "*#*#4636#*#*": "📊 Phone Info\nSignal: -73 dBm\nNetwork: LTE\nBattery: 100%", "*234#": "📋 My Number: +254 7XX XXX XXX\n\nContact your carrier to confirm.", "*#62#": "📵 Call Forwarding: Not active", "*21#": "📞 Unconditional Forward: Off", "##002#": "✅ All call forwarding cancelled.", "*#21#": "📞 Call Forwarding Status: Inactive", "*3370#": "📶 Enhanced Full Rate: Enabled\nBetter call quality activated.", "*#9090#": "🔧 Diagnostic Mode\nAll systems nominal."};
+
   function initCalls() {
     function getCallsContactsList() { return document.getElementById('calls-contacts-list'); }
     var contactsList = getCallsContactsList();
@@ -3725,7 +3712,7 @@
       if (callStream) { callStream.getTracks().forEach(function(t){t.stop();}); callStream = null; }
       if (callPeer) { try { callPeer.destroy(); } catch(e){} callPeer = null; }
       if (remoteAudioEl) { remoteAudioEl.srcObject = null; remoteAudioEl = null; }
-      speakerGain = null; speakerLoud = false;
+      speakerGain = null; speakerLoud = false; _callPeerUsername = null;
       var muteBtn = document.getElementById('calls-mute');
       var spkBtn  = document.getElementById('calls-speaker');
       if (muteBtn) muteBtn.classList.remove('active');
@@ -3735,7 +3722,11 @@
       contactsList.style.display = '';
       if (reason) setCallStatus(reason);
       var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
-      if (me && window.FeltoraFirebase) window.FeltoraFirebase.clearCallSignal(me).catch(function(){});
+      if (me && window.FeltoraFirebase) {
+        window.FeltoraFirebase.clearCallSignal(me).catch(function(){});
+        // notify the other side so their overlay clears
+        if (_callPeerUsername) window.FeltoraFirebase.sendCallSignal(_callPeerUsername, { type:'hangup', from:me, ts:Date.now() }).catch(function(){});
+      }
     }
 
     function hideIncoming() {
@@ -3796,6 +3787,7 @@
         var peerId = 'feltora-' + me + '-' + Date.now();
         callPeer = new Peer(peerId, { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 0 });
         callPeer.on('open', function() {
+          _callPeerUsername = friendUsername;
           window.FeltoraFirebase.sendCallSignal(friendUsername, {
             type: 'incoming', from: me, peerId: peerId, ts: Date.now()
           }).catch(function(){});
@@ -3907,12 +3899,37 @@
     if (keypadEl) keypadEl.addEventListener('click', function(e) {
       var key = e.target.closest('.calls-key');
       if (!key) return;
+      var k = key.dataset.key;
       var d = document.getElementById('calls-keypad-display');
-      if (d) d.textContent = (d.textContent || '') + key.dataset.key;
+      if (k === 'del') {
+        if (d) d.textContent = (d.textContent || '').slice(0, -1);
+        return;
+      }
+      if (k === 'call') {
+        var code = d ? d.textContent.trim() : '';
+        if (USSD_CODES[code]) {
+          showToast(USSD_CODES[code]);
+          if (d) d.textContent = '';
+        } else if (code) {
+          showToast('Code not recognised: ' + code);
+          if (d) d.textContent = '';
+        }
+        return;
+      }
+      if (d) d.textContent = (d.textContent || '') + k;
+      // auto-trigger USSD on # terminator
+      var cur = d ? d.textContent : '';
+      if (cur.endsWith('#') && USSD_CODES[cur]) {
+        setTimeout(function() {
+          showToast(USSD_CODES[cur]);
+          if (d) d.textContent = '';
+        }, 200);
+        return;
+      }
       if (activeCall && activeCall.peerConnection) {
         try {
           var sender = activeCall.peerConnection.getSenders().find(function(s){ return s.track && s.track.kind === 'audio'; });
-          if (sender && sender.dtmf) sender.dtmf.insertDTMF(key.dataset.key);
+          if (sender && sender.dtmf) sender.dtmf.insertDTMF(k);
         } catch(e) {}
       }
     });
@@ -3928,7 +3945,9 @@
       if (!me || !window.FeltoraFirebase) return;
       if (incomingCallListener) { try { incomingCallListener.close(); } catch(e){} }
       incomingCallListener = window.FeltoraFirebase.listenCallSignal(me, function(data) {
-        if (!data || data.type !== 'incoming') return;
+        if (!data) return;
+        if (data.type === 'hangup') { hideIncoming(); pendingSignal = null; endCall('Call ended'); return; }
+        if (data.type !== 'incoming') return;
         if (Date.now() - data.ts > 60000) return;
         if (activeCall) return;
         pendingSignal = data;

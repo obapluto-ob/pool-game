@@ -4139,22 +4139,23 @@
   function initPhoneApp() {
     var phoneApp = document.getElementById('phone-app');
     if (!phoneApp) return;
-    initWalletApp();
-    initPhoneNotes();
-    initPhoneGestures();
-    initPhoneIconButtons();
-    initHomePages();
-    initStopwatch();
-    initSnake();
-    initMusicApp();
-    initTrivia();
-    initCalculator();
-    initVault();
-    initCalls();
-    initTrace();
-    initRadar();
-    initTerminal();
-    verifyWalletReturn();
+    function safeInit(fn) { try { fn(); } catch(e) { console.error('Phone init error in '+fn.name+':', e); } }
+    safeInit(initWalletApp);
+    safeInit(initPhoneNotes);
+    safeInit(initPhoneGestures);
+    safeInit(initPhoneIconButtons);
+    safeInit(initHomePages);
+    safeInit(initStopwatch);
+    safeInit(initSnake);
+    safeInit(initMusicApp);
+    safeInit(initTrivia);
+    safeInit(initCalculator);
+    safeInit(initVault);
+    safeInit(initCalls);
+    safeInit(initTrace);
+    safeInit(initRadar);
+    safeInit(initTerminal);
+    safeInit(verifyWalletReturn);
     window.addEventListener('feltora:wallet-updated', function(event) {
       handleWalletUpdate(event.detail);
       renderWallet(event.detail);
@@ -4801,6 +4802,7 @@
     }
 
     function renderLog() {
+      if (!logList) return;
       logList.innerHTML = '';
       // merge hack log + tx log sorted by time
       var all = (stats.log || []).map(function(e) { return {ts:e.ts, text:e.msg, kind:'hack'}; })

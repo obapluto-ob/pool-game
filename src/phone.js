@@ -2878,6 +2878,28 @@
       var btn = document.getElementById('music-toggle');
       if (btn) btn.click();
     });
+    var syncBtn = document.getElementById('ps-sync-profile');
+    if (syncBtn) syncBtn.addEventListener('click', function() {
+      var statusEl = document.getElementById('ps-sync-status');
+      var auth = window.FeltoraAuth;
+      if (!auth || !auth.currentUser()) {
+        showToast('Sign in to sync your profile.');
+        return;
+      }
+      if (statusEl) statusEl.textContent = 'Syncing…';
+      syncBtn.disabled = true;
+      auth.refreshProfile().then(function() {
+        phoneUpdateProfile();
+        if (statusEl) statusEl.textContent = '✓ Synced';
+        showToast('Profile synced from cloud.');
+        setTimeout(function() { if (statusEl) statusEl.textContent = '↻ Sync'; }, 3000);
+      }).catch(function(err) {
+        if (statusEl) statusEl.textContent = '↻ Sync';
+        showToast(err.message || 'Sync failed. Check your connection.');
+      }).finally(function() {
+        syncBtn.disabled = false;
+      });
+    });
     buildWallpaperPicker();
   }
 

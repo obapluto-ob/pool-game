@@ -4699,12 +4699,11 @@
   }
 
   function initTerminal() {
-    const STORE_KEY = 'feltora-terminal-v2';
-    // bridge FeltoraFirebase methods to the bare names terminal uses
     var fbGet    = window.FeltoraFirebase ? function(p) { return window.FeltoraFirebase.get(p); } : null;
     var fbPush   = window.FeltoraFirebase ? function(p, d) { return window.FeltoraFirebase.push(p, d); } : null;
     var fbListen = window.FeltoraFirebase ? function(p, cb) { return window.FeltoraFirebase.listen(p, cb); } : null;
-    var fbSet    = window.FeltoraFirebase ? function(p, d) { return window.FeltoraFirebase.set ? window.FeltoraFirebase.set(p, d) : window.FeltoraFirebase.push(p, d); } : null;
+    var fbSet    = window.FeltoraFirebase && window.FeltoraFirebase.set ? function(p, d) { return window.FeltoraFirebase.set(p, d); } : null;
+    function me() { return (window.FeltoraAuth && window.FeltoraAuth.currentUser()) || null; }
     const ATTACKS = {
       ping:       {name:'Ping Flood',  defDmg:5,  xpDrain:0,  xpCost:0,   creditReward:2,  msg:'Flooding target with ICMP packets…'},
       inject:     {name:'SQL Inject',  defDmg:0,  xpDrain:10, xpCost:0,   creditReward:5,  msg:'Injecting malicious queries…'},
@@ -4727,13 +4726,17 @@
     };
 
     function loadStats() {
-      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'guest';
-      const raw = localStorage.getItem(STORE_KEY+'_'+me);
+      const u = me() || 'guest';
+      const raw = localStorage.getItem('feltora-terminal-v2_'+u);
       return raw ? JSON.parse(raw) : {atk:10,def:10,xp:0,level:1,credits:0,tools:[],upgrades:[],firmware:[],log:[]};
     }
     function saveStats(s) {
-      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'guest';
-      localStorage.setItem(STORE_KEY+'_'+me, JSON.stringify(s));
+      const u = me() || 'guest';
+      localStorage.setItem('feltora-terminal-v2_'+u, JSON.stringify(s));
+      // mirror to Firebase so other players see real stats
+      if (u !== 'guest' && typeof fbSet === 'function') {
+        fbSet('/player-stats/'+u, {atk:s.atk, def:s.def, xp:s.xp, level:s.level, credits:s.credits, upgrades:s.upgrades, firmware:s.firmware});
+      }
     }
 
     const screen    = document.getElementById('terminal-screen');
@@ -4802,52 +4805,84 @@
     }
 
     function loadTargets() {
-      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
+      const myName = me();
       targetsEl.innerHTML = '<span class="term-hint">Loading online players…</span>';
-      if (typeof fbGet !== 'function') { targetsEl.innerHTML = '<span class="term-hint">Firebase unavailable</span>'; return; }
-      fbGet('/online').then(function(data) {
+      if (!window.FeltoraFirebase) { targetsEl.innerHTML = '<span class="term-hint">Firebase unavailable</span>'; return; }
+      window.FeltoraFirebase.getOnlineUsers().then(function(data) {
         targetsEl.innerHTML = '';
-        if (!data) { targetsEl.innerHTML = '<span class="term-hint">No targets online</span>'; return; }
-        Object.keys(data).filter(function(u) { return me && u !== me; }).forEach(function(uname) {
+        const online = Object.keys(data).filter(function(u) { return data[u] && u !== myName; });
+        if (!online.length) { targetsEl.innerHTML = '<span class="term-hint">No other targets online</span>'; return; }
+        online.forEach(function(uname) {
           const btn = document.createElement('button');
           btn.className = 'term-target-btn';
           btn.innerHTML = '<span class="term-target-name">'+uname+'</span><span class="term-target-launch">Launch</span>';
           btn.addEventListener('click', function() { launchAttack(uname); });
           targetsEl.appendChild(btn);
         });
-        if (!targetsEl.children.length) targetsEl.innerHTML = '<span class="term-hint">No other targets online</span>';
-      });
+      }).catch(function() { targetsEl.innerHTML = '<span class="term-hint">Could not load targets</span>'; });
     }
 
     function launchAttack(target) {
       const atk = ATTACKS[selectedTool];
       if (!atk) return;
+      const myName = me();
+      if (!myName) { print('Sign in to attack.', 'term-err'); return; }
       print(atk.msg, 'term-info');
-      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'unknown';
-      if (typeof fbPush === 'function') fbPush('/hacks/'+target, {from:me, tool:selectedTool, ts:Date.now()});
       print('Attack packet sent to '+target+'. Waiting for result…', 'term-info');
       addLog('Attacked '+target+' with '+atk.name);
-      // auto-resolve after 5s if target never responds (offline)
+      if (typeof fbPush === 'function') fbPush('/hacks/'+target, {from:myName, tool:selectedTool, ts:Date.now()});
+      // apply real Firebase effects immediately
+      if (selectedTool === 'ddos' && typeof fbSet === 'function') {
+        fbSet('/online/'+target, {online:false, ts:0});
+        print('DDoS: knocked '+target+' offline.', 'term-ok');
+      }
+      if (selectedTool === 'ransomware' && typeof fbSet === 'function') {
+        fbSet('/debuffs/'+target, {ransomware:true, until:Date.now()+60000, from:myName});
+        print('Ransomware deployed — '+target+'\'s phone locked for 60s.', 'term-ok');
+      }
+      if (selectedTool === 'rootkit' && typeof fbGet === 'function') {
+        fbGet('/player-stats/'+target).then(function(d) {
+          if (d) print('Rootkit: '+target+' — LVL '+d.level+' | DEF '+d.def+' | Credits '+d.credits, 'term-ok');
+        });
+      }
+      // auto-resolve after 5s if target never responds
+      var resolved = false;
+      var _resKey = fbListen ? fbListen('/hack-results/'+myName, function() { resolved = true; }) : null;
       setTimeout(function() {
+        if (resolved) return;
+        if (_resKey) try { _resKey.close(); } catch(e) {}
         const xpEarned = Math.max(10, (atk.defDmg||0) + (atk.xpDrain||0));
         stats.xp += xpEarned;
         stats.credits += atk.creditReward || 2;
         stats.level = Math.floor(stats.xp / 100) + 1;
         saveStats(stats); refreshUI();
         print('HIT CONFIRMED on '+target+'! +'+xpEarned+' XP, +'+(atk.creditReward||2)+' Credits', 'term-ok');
+        // steal credits from target on SQL inject
+        if (selectedTool === 'inject' && typeof fbGet === 'function') {
+          fbGet('/player-stats/'+target).then(function(d) {
+            if (!d) return;
+            const steal = Math.min(5, d.credits||0);
+            if (steal > 0 && typeof fbSet === 'function') {
+              fbSet('/player-stats/'+target+'/credits', (d.credits||0) - steal);
+              stats.credits += steal;
+              saveStats(stats); refreshUI();
+              print('SQL Inject: stole '+steal+' credits from '+target+'!', 'term-ok');
+            }
+          });
+        }
       }, 5000);
     }
 
     var _hackListeners = [];
     function listenIncoming() {
-      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
-      if (!me || typeof fbListen !== 'function') return;
+      const myName = me();
+      if (!myName || typeof fbListen !== 'function') return;
       // close any existing listeners before opening new ones — prevents duplicate firing
       _hackListeners.forEach(function(es) { try { es.close(); } catch(e) {} });
       _hackListeners = [];
 
       var _seenHackKeys = new Set();
-      var es1 = fbListen('/hacks/'+me, function(snap) {
+      var es1 = fbListen('/hacks/'+myName, function(snap) {
         if (!snap) return;
         const entries = Object.entries(snap);
         // only process keys we haven't seen before
@@ -4870,12 +4905,12 @@
           addLog('Blocked '+latest.from+'\'s '+atk.name);
           showToast('@'+latest.from+' tried to hack you — BLOCKED');
           // tell attacker they were blocked
-          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:me, result:'blocked', tool:latest.tool, ts:Date.now()});
+          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:myName, result:'blocked', tool:latest.tool, ts:Date.now()});
         } else if (deflected) {
           print('DEFLECTED: '+latest.from+'\'s '+atk.name+' bounced off your proxy!', 'term-ok');
           addLog('Deflected '+latest.from+'\'s '+atk.name);
           showToast('@'+latest.from+' tried to hack you — DEFLECTED');
-          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:me, result:'deflected', tool:latest.tool, ts:Date.now()});
+          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:myName, result:'deflected', tool:latest.tool, ts:Date.now()});
         } else {
           let dmg = atk.defDmg || 0;
           stats.def = Math.max(0, stats.def - dmg);
@@ -4884,16 +4919,15 @@
           print('HIT: '+latest.from+' used '+atk.name+' on you! -'+dmg+' DEF', 'term-err');
           addLog('Hit by '+latest.from+' with '+atk.name+' (-'+dmg+' DEF)');
           showToast('@'+latest.from+' is hacking you! -'+dmg+' DEF');
-          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:me, result:'hit', tool:latest.tool, earned:(atk.creditReward||2), ts:Date.now()});
+          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:myName, result:'hit', tool:latest.tool, earned:(atk.creditReward||2), ts:Date.now()});
           // Trap Wire auto counter
           if (stats.firmware.includes('trapwire') && typeof fbPush === 'function') {
-            // mirror attacker's own tool back at them
             const counterTool = latest.tool || 'ping';
-            fbPush('/hacks/'+latest.from, {from:me, tool:counterTool, ts:Date.now(), trapwire:true});
+            fbPush('/hacks/'+latest.from, {from:myName, tool:counterTool, ts:Date.now(), trapwire:true});
             print('Trap Wire fired — mirrored '+atk.name+' back at '+latest.from+'!', 'term-ok');
             addLog('Trap Wire countered '+latest.from+' with '+atk.name);
           } else if (stats.upgrades.includes('honeypot') && typeof fbPush === 'function') {
-            fbPush('/hacks/'+latest.from, {from:me, tool:'honeypot', ts:Date.now()});
+            fbPush('/hacks/'+latest.from, {from:myName, tool:'honeypot', ts:Date.now()});
             print('Honeypot triggered — counter-attack sent!', 'term-ok');
           }
         }
@@ -4901,7 +4935,7 @@
 
       // listen for results of YOUR attacks
       var _seenResultKeys = new Set();
-      var es2 = fbListen('/hack-results/'+me, function(snap) {
+      var es2 = fbListen('/hack-results/'+myName, function(snap) {
         if (!snap) return;
         const entries = Object.entries(snap);
         const newEntries = entries.filter(function(e) { return !_seenResultKeys.has(e[0]); });
@@ -4996,31 +5030,39 @@
         addLog('Bought firmware: '+fw.name);
         // write active shields/flags to Firebase
         if (key === 'ghostmode' && typeof fbSet === 'function') {
-          fbSet('/shields/'+me, {ghost:true, ts:Date.now()});
+          fbSet('/shields/'+me(), {ghost:true, ts:Date.now()});
           print('Ghost Mode active — you are now hidden from Radar scans.', 'term-ok');
         }
         if (key === 'vpnshield' && typeof fbSet === 'function') {
-          fbSet('/shields/'+me, Object.assign({vpn:true, ts:Date.now()}, stats.firmware.includes('ghostmode') ? {ghost:true} : {}));
+          fbSet('/shields/'+me(), Object.assign({vpn:true, ts:Date.now()}, stats.firmware.includes('ghostmode') ? {ghost:true} : {}));
           print('VPN Shield active — attackers see increased resistance.', 'term-ok');
         }
         if (key === 'proxyx') {
-          fetch('/api/proxy-check', {
-            method:'POST',
-            headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({username:me, firmware:stats.firmware})
-          }).then(function(r){ return r.json(); }).then(function(d) {
-            if (d.error) { print('ProxyX: '+d.error, 'term-err'); return; }
-            print('ProxyX connected — '+d.host+':'+d.port+' ('+d.type+')', 'term-ok');
-            print(d.note, 'term-info');
-          }).catch(function() { print('ProxyX: could not reach proxy server.', 'term-err'); });
+          print('ProxyX active — deflecting 50% of incoming attacks.', 'term-ok');
         }
       });
     });
 
     refreshUI();
     renderShop();
-    print('FELTORA TERMINAL v2.0 — Skill-based hacking active');
-    print('Higher DEF = harder to crack. Buy firmware with Credits.');
+    print('FELTORA TERMINAL v2.0 — real-time hacking active');
+    print('Select a tool, pick a target, launch.');
+    // pull Firebase stats if available, merge with local
+    var myName = me();
+    if (myName && typeof fbGet === 'function') {
+      fbGet('/player-stats/'+myName).then(function(d) {
+        if (d) {
+          stats.atk = d.atk || stats.atk;
+          stats.def = d.def || stats.def;
+          stats.xp = d.xp || stats.xp;
+          stats.level = d.level || stats.level;
+          stats.credits = d.credits || stats.credits;
+          stats.upgrades = d.upgrades || stats.upgrades;
+          stats.firmware = d.firmware || stats.firmware;
+          saveStats(stats); refreshUI(); renderShop();
+        }
+      });
+    }
     loadTargets();
     listenIncoming();
   }

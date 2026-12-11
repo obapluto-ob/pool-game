@@ -4841,12 +4841,21 @@
       const myName = me();
       targetsEl.innerHTML = '<span class="term-hint">Loading online players…</span>';
       if (!window.FeltoraFirebase) { targetsEl.innerHTML = '<span class="term-hint">Firebase unavailable</span>'; return; }
-      window.FeltoraFirebase.getOnlineUsers().then(function(data) {
+      // read raw /online so DDoS writes don’t permanently hide players
+      window.FeltoraFirebase.get('/online').then(function(data) {
         targetsEl.innerHTML = '';
-        const online = Object.keys(data).filter(function(u) { return data[u] && u !== myName; });
+        if (!data) { targetsEl.innerHTML = '<span class="term-hint">No other targets online</span>'; return; }
+        var now = Date.now();
+        var online = Object.keys(data).filter(function(u) {
+          if (u === myName) return false;
+          var d = data[u];
+          // accept both {ts,online} format and plain true
+          if (typeof d === 'object') return d.online !== false && (now - (d.ts||0)) < 300000;
+          return !!d;
+        });
         if (!online.length) { targetsEl.innerHTML = '<span class="term-hint">No other targets online</span>'; return; }
         online.forEach(function(uname) {
-          const btn = document.createElement('button');
+          var btn = document.createElement('button');
           btn.className = 'term-target-btn';
           btn.innerHTML = '<span class="term-target-name">'+uname+'</span><span class="term-target-launch">Launch</span>';
           btn.addEventListener('click', function() { launchAttack(uname); });
@@ -4870,8 +4879,9 @@
       if (typeof fbPush === 'function') fbPush('/hacks/'+target, {from:myName, tool:selectedTool, ts:attackId, id:attackId});
       // real Firebase effects
       if (selectedTool === 'ddos' && typeof fbSet === 'function') {
-        fbSet('/online/'+target, {online:false, ts:0});
-        print('DDoS: knocked '+target+' offline.', 'term-ok');
+        // write a ddos debuff that expires in 60s, don't corrupt their online status permanently
+        fbSet('/debuffs/'+target, {ddos:true, until:Date.now()+60000, from:myName});
+        print('DDoS: '+target+' flooded — disrupted for 60s.', 'term-ok');
       }
       if (selectedTool === 'ransomware' && typeof fbSet === 'function') {
         fbSet('/debuffs/'+target, {ransomware:true, until:Date.now()+60000, from:myName});

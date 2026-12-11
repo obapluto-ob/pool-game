@@ -7377,7 +7377,7 @@ input, textarea, select { font-size: 16px !important; }
 .terminal-stat span { font-size:9px; color:#888; text-transform:uppercase; letter-spacing:.5px; }
 .terminal-stat strong { font-size:14px; color:#00f064; font-family:monospace; }
 .terminal-level-badge { font-size:11px; background:#00f064; color:#000; border-radius:6px; padding:2px 7px; font-weight:700; }
-.terminal-screen { flex:1; background:#000; font-family:monospace; font-size:12px; color:#00f064; padding:8px; overflow-y:auto; min-height:80px; max-height:160px; }
+.terminal-screen { flex:1; background:#000; font-family:monospace; font-size:12px; color:#00f064; padding:8px; overflow-y:auto; min-height:80px; max-height:160px; touch-action: pan-y; }
 .term-line { line-height:1.6; }
 .term-line.term-err  { color:#ff453a; }
 .term-line.term-ok   { color:#30d158; }
@@ -7441,7 +7441,7 @@ input, textarea, select { font-size: 16px !important; }
 .terminal-stat span{font-size:9px;color:#888;text-transform:uppercase;letter-spacing:.5px}
 .terminal-stat strong{font-size:14px;color:#00f064;font-family:monospace}
 .terminal-level-badge{font-size:11px;background:#00f064;color:#000;border-radius:6px;padding:2px 7px;font-weight:700}
-.terminal-screen{flex:1;background:#000;font-family:monospace;font-size:12px;color:#00f064;padding:8px;overflow-y:auto;min-height:80px;max-height:160px}
+.terminal-screen{flex:1;background:#000;font-family:monospace;font-size:12px;color:#00f064;padding:8px;overflow-y:auto;min-height:80px;max-height:160px;touch-action:pan-y}
 .term-line{line-height:1.6}
 .term-line.term-err{color:#ff453a}
 .term-line.term-ok{color:#30d158}

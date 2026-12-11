@@ -4681,29 +4681,36 @@
     locateBtn.addEventListener('click', () => {
       if (!navigator.geolocation) { statusEl.textContent = 'Geolocation not supported'; return; }
       statusEl.textContent = 'Locating…';
-      navigator.geolocation.getCurrentPosition(pos => {
+      navigator.geolocation.getCurrentPosition(function(pos) {
         myPos = {lat: pos.coords.latitude, lng: pos.coords.longitude};
         statusEl.textContent = 'Scanning…';
-        const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
-        if (me && typeof fbSet === 'function') fbSet('/radar/'+me, {lat:myPos.lat,lng:myPos.lng,ts:Date.now()});
-        if (me && typeof fbGet === 'function') fbGet('/radar').then(function(data) {
-          return fbGet('/shields').then(function(shields) {
-            nearbyUsers = [];
-            if (data) Object.entries(data).forEach(function(entry) {
-              const uname = entry[0], udata = entry[1];
-              if (uname === me || !udata.lat) return;
-              // skip users with Ghost Mode active
-              if (shields && shields[uname] && shields[uname].ghost) return;
-              const km = haversine(myPos.lat,myPos.lng,udata.lat,udata.lng);
-              if (km > 50) return;
-              const pos2 = latLngToXY(udata.lat,udata.lng,myPos.lat,myPos.lng);
-              nearbyUsers.push({username:uname,lat:udata.lat,lng:udata.lng,_km:km,_x:pos2.x,_y:pos2.y});
-            });
-            statusEl.textContent = nearbyUsers.length ? nearbyUsers.length+' player(s) nearby' : 'No players nearby';
-            renderBlipList();
+        var myName = window.FeltoraAuth && window.FeltoraAuth.currentUser ? window.FeltoraAuth.currentUser() : null;
+        // write my location to Firebase so others can see me
+        if (myName && typeof fbSet === 'function') fbSet('/radar/'+myName, {lat:myPos.lat,lng:myPos.lng,ts:Date.now(),username:myName});
+        if (typeof fbGet !== 'function') { statusEl.textContent = 'Firebase unavailable'; return; }
+        // scan both /radar (users who located) and /online (all online users with location)
+        Promise.all([fbGet('/radar'), fbGet('/shields')]).then(function(results) {
+          var data = results[0], shields = results[1];
+          nearbyUsers = [];
+          if (data) Object.entries(data).forEach(function(entry) {
+            var uname = entry[0], udata = entry[1];
+            if (uname === myName || !udata || !udata.lat) return;
+            if (shields && shields[uname] && shields[uname].ghost) return;
+            // stale check — only show users who located in last 10 minutes
+            if (udata.ts && (Date.now() - udata.ts) > 600000) return;
+            var km = haversine(myPos.lat,myPos.lng,udata.lat,udata.lng);
+            if (km > 50) return; // 50km max radius
+            var pos2 = latLngToXY(udata.lat,udata.lng,myPos.lat,myPos.lng);
+            nearbyUsers.push({username:uname,lat:udata.lat,lng:udata.lng,_km:km,_x:pos2.x,_y:pos2.y});
           });
-        });
-      }, function() { statusEl.textContent = 'Location denied'; });
+          nearbyUsers.sort(function(a,b){return a._km-b._km;});
+          statusEl.textContent = nearbyUsers.length ? nearbyUsers.length+' player(s) nearby' : 'No players nearby — ask them to hit Locate Me too';
+          renderBlipList();
+          if (!animId) animate();
+        }).catch(function() { statusEl.textContent = 'Scan failed — check connection'; });
+      }, function(err) {
+        statusEl.textContent = err.code === 1 ? 'Location permission denied — allow in browser settings' : 'Could not get location';
+      }, {enableHighAccuracy:true, timeout:10000});
     });
 
     const obs = new MutationObserver(function() {

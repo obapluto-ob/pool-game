@@ -7296,3 +7296,50 @@ h1 {
 /* Keypad delete key */
 .calls-key.del { background:rgba(255,59,48,0.15); }
 .calls-key.del:active { background:rgba(255,59,48,0.35); }
+
+/* ── Global: prevent iOS zoom on input focus ─────────────────────── */
+input, textarea, select { font-size: 16px !important; }
+.phone-view input, .phone-view textarea, .phone-view select { font-size: 14px !important; }
+
+/* ── Trace app ───────────────────────────────────────────────────── */
+.trace-wrap { display:flex; flex-direction:column; flex:1; overflow-y:auto; padding:10px 12px; gap:8px; }
+.trace-summary { display:flex; flex-wrap:wrap; gap:6px; padding-bottom:4px; }
+.trace-chip { display:flex; align-items:center; gap:4px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:20px; padding:3px 9px; }
+.trace-chip-type { font:.6rem/1 system-ui,sans-serif; color:rgba(255,255,255,0.5); text-transform:capitalize; }
+.trace-chip-count { font:.65rem/1 system-ui,sans-serif; font-weight:700; color:var(--accent); }
+.trace-date-header { font:.6rem/1 system-ui,sans-serif; color:rgba(255,255,255,0.3); text-transform:uppercase; letter-spacing:.08em; padding:8px 0 4px; }
+.trace-row { display:flex; align-items:center; gap:8px; padding:8px 10px; background:rgba(255,255,255,0.04); border-radius:10px; }
+.trace-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; background:rgba(255,255,255,0.2); }
+.trace-dot-call    { background:#34c759; }
+.trace-dot-message { background:#007aff; }
+.trace-dot-vault   { background:#f5a623; }
+.trace-dot-game    { background:#ff3b30; }
+.trace-dot-music   { background:#af52de; }
+.trace-dot-radio   { background:#ff9500; }
+.trace-dot-login   { background:#00f0a8; }
+.trace-dot-wallet  { background:#30d158; }
+.trace-row-body { flex:1; font:.72rem/1.4 system-ui,sans-serif; color:#eef6f1; overflow:hidden; }
+.trace-row-body strong { font-weight:700; text-transform:capitalize; }
+.trace-row-body span { color:rgba(255,255,255,0.45); margin-left:4px; }
+.trace-time { font:.58rem/1 system-ui,sans-serif; color:rgba(255,255,255,0.25); flex-shrink:0; }
+.trace-empty { font:.72rem/1.6 system-ui,sans-serif; color:rgba(255,255,255,0.3); text-align:center; padding:32px 16px; margin:0; }
+.trace-clear-btn { font:.62rem/1 system-ui,sans-serif; color:rgba(255,59,48,0.7); background:none; border:none; cursor:pointer; padding:4px 8px; }
+
+/* Trace icon */
+.pai-trace { background:linear-gradient(145deg,#1c1c3a,#2d2d6b) !important; display:flex !important; align-items:center !important; justify-content:center !important; }
+.pai-trace::before, .pai-trace::after { content:none !important; }
+.pai-trace::after { content:'' !important; display:block; width:52%; height:52%;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='22 12 18 12 15 21 9 3 6 12 2 12'/%3E%3C/svg%3E") center/contain no-repeat; }
+
+/* Vault category dots (no emoji) */
+.vault-note-icon { width:28px; height:28px; border-radius:8px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+.vault-cat-note     { background:rgba(0,240,168,0.15); }
+.vault-cat-password { background:rgba(255,149,0,0.15); }
+.vault-cat-card     { background:rgba(0,122,255,0.15); }
+.vault-cat-id       { background:rgba(175,82,222,0.15); }
+.vault-cat-seed     { background:rgba(52,199,89,0.15); }
+.vault-cat-note::after     { content:''; display:block; width:14px; height:14px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300f0a8' stroke-width='2'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/%3E%3Cpolyline points='14 2 14 8 20 8'/%3E%3C/svg%3E") center/contain no-repeat; }
+.vault-cat-password::after { content:''; display:block; width:14px; height:14px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff9500' stroke-width='2'%3E%3Crect x='3' y='11' width='18' height='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E") center/contain no-repeat; }
+.vault-cat-card::after     { content:''; display:block; width:14px; height:14px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23007aff' stroke-width='2'%3E%3Crect x='1' y='4' width='22' height='16' rx='2'/%3E%3Cline x1='1' y1='10' x2='23' y2='10'/%3E%3C/svg%3E") center/contain no-repeat; }
+.vault-cat-id::after       { content:''; display:block; width:14px; height:14px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23af52de' stroke-width='2'%3E%3Crect x='2' y='5' width='20' height='14' rx='2'/%3E%3Ccircle cx='8' cy='12' r='2'/%3E%3Cpath d='M14 9h4M14 12h4M14 15h2'/%3E%3C/svg%3E") center/contain no-repeat; }
+.vault-cat-seed::after     { content:''; display:block; width:14px; height:14px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2334c759' stroke-width='2'%3E%3Cpath d='M12 22V12M12 12C12 7 7 4 2 4c0 5 3 8 10 8zM12 12c0-5 5-8 10-8-0 5-3 8-10 8z'/%3E%3C/svg%3E") center/contain no-repeat; }

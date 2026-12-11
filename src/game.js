@@ -3175,11 +3175,19 @@ function handlePeerLeft() {
 // The host simulates play and sends 20 Hz rolling snapshots plus turn changes.
 function sendOnlineState() {
   if (!onlineMode || onlineRole !== 'host') return;
+  // compress: positions as integers (×10 precision), velocities as integers (×100)
   window.FeltoraOnline.send({
     type: 'state',
     mode: gameMode,
     tableShape: activeTableShape,
-    balls: balls.map((b) => ({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, on: b.on })),
+    balls: balls.map((b) => ({
+      n: b.n,
+      x: Math.round(b.x * 10),
+      y: Math.round(b.y * 10),
+      vx: Math.round(b.vx * 100),
+      vy: Math.round(b.vy * 100),
+      on: b.on ? 1 : 0
+    })),
     state, turn, groups, groupBallNumbers, extraShots, foulCounts, msg, winner, turnRemaining,
     pushOutAvailable, pushOutArmed, pushOutChoicePending, threeBallChoicePending,
     aim:   aim,
@@ -3192,11 +3200,17 @@ function applyOnlineBallSnapshot(snapshot) {
   const nextBalls = [];
   const seen = new Set();
   for (const ball of snapshot) {
-    if (!ball || !Number.isInteger(ball.n) || seen.has(ball.n)
-        || !['x', 'y', 'vx', 'vy'].every((key) => Number.isFinite(ball[key]))
-        || typeof ball.on !== 'boolean') return false;
+    if (!ball || !Number.isInteger(ball.n) || seen.has(ball.n)) return false;
     seen.add(ball.n);
-    nextBalls.push({ ...ball, renderX: ball.x, renderY: ball.y });
+    // decompress: divide back from integer encoding
+    const x  = typeof ball.x  === 'number' ? (ball.x  > 100 ? ball.x / 10  : ball.x)  : null;
+    const y  = typeof ball.y  === 'number' ? (ball.y  > 100 ? ball.y / 10  : ball.y)  : null;
+    const vx = typeof ball.vx === 'number' ? (Math.abs(ball.vx) > 10 ? ball.vx / 100 : ball.vx) : null;
+    const vy = typeof ball.vy === 'number' ? (Math.abs(ball.vy) > 10 ? ball.vy / 100 : ball.vy) : null;
+    if (x === null || y === null || vx === null || vy === null) return false;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(vx) || !Number.isFinite(vy)) return false;
+    const on = ball.on === true || ball.on === 1;
+    nextBalls.push({ n: ball.n, x, y, vx, vy, on, renderX: x, renderY: y });
   }
   const nextCue = nextBalls.find((ball) => ball.n === 0);
   const expectedBallCount = gameMode === GAME_MODES.nineBall ? 10 : 16;
@@ -3583,7 +3597,7 @@ function frame(t) {
     turnRemaining = Math.max(0, turnRemaining - dt);
   }
   if (onlineMode && onlineRole === 'host' && (state === 'rolling' || state === 'aim' || state === 'place' || state === 'pushout-choice' || state === 'threeball-choice')) {
-    const rollingSnapshotDue = state === 'rolling' && t - lastOnlineStateAt >= 1000 / 20;
+    const rollingSnapshotDue = state === 'rolling' && t - lastOnlineStateAt >= 1000 / 30;
     const timerSnapshotDue = state !== 'rolling' && Math.ceil(turnRemaining) !== lastOnlineTurnSecond;
     if (rollingSnapshotDue || timerSnapshotDue) {
       sendOnlineState();

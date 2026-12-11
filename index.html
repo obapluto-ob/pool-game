@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#080e0c">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -855,6 +855,10 @@
                       <span class="pai-art pai-calls"></span>
                       <span>Calls</span>
                     </button>
+                    <button class="phone-app-icon" data-open="trace" aria-label="Trace">
+                      <span class="pai-art pai-trace"></span>
+                      <span>Trace</span>
+                    </button>
                   </div>
                   <div class="phone-dock">
                     <button class="phone-app-icon dock-icon" data-open="feltora" aria-label="FELTORA">
@@ -1133,6 +1137,16 @@
                     </div>
                   </div>
                 </div>
+
+                <!-- Trace app -->
+                <div class="phone-view" id="phone-trace">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Trace</span><button id="trace-clear-btn" class="trace-clear-btn" type="button">Clear</button></div>
+                  <div class="trace-wrap">
+                    <div class="trace-summary" id="trace-summary"></div>
+                    <div id="trace-list" class="trace-list"></div>
+                  </div>
+                </div>
+
                 <!-- Incoming call overlay (shown over any screen) -->
                 <div id="incoming-call-overlay" class="incoming-call-overlay" hidden>
                   <div class="incoming-call-box">

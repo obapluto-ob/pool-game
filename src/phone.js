@@ -3261,7 +3261,7 @@
       document.head.appendChild(script);
     }
 
-    function doSearch() { fetchTracks(searchInput.value.trim() || 'top hits 2024'); }
+    function doSearch() { var q=searchInput.value.trim()||'top hits 2024'; traceLog('music','Searched: '+q); fetchTracks(q); }
 
     // trigger fetch every time the view becomes active (not just first time)
     var musicView = document.getElementById('phone-music');
@@ -3421,7 +3421,7 @@
     var VAULT_SALT_KEY = 'feltora-vault-salt-v2';
     var sessionKey = null;
     var pinBuffer = '';
-    var CAT_ICONS = { note:'📝', password:'🔑', card:'💳', id:'🪪', seed:'🌱' };
+    var CAT_ICONS = { note:'note', password:'key', card:'card', id:'id', seed:'seed' };
 
     function getEl(id) { return document.getElementById(id); }
     function buf2hex(buf) { return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join(''); }
@@ -3455,7 +3455,7 @@
     }
     function setLockIndicator(locked) {
       var ind = getEl('vault-lock-indicator');
-      if (ind) ind.textContent = locked ? 'Locked' : 'Unlocked';
+      if (ind) { ind.textContent = locked ? 'Locked' : 'Unlocked'; ind.classList.toggle('unlocked', !locked); }
     }
     function showError(msg) {
       var e = getEl('vault-lock-error'); if(!e) return;
@@ -3495,6 +3495,7 @@
         var ls=getEl('vault-lock-screen'), ul=getEl('vault-unlocked');
         if(ls) ls.hidden=true; if(ul) ul.hidden=false;
         setLockIndicator(false);
+        traceLog('vault','Vault unlocked');
         renderNotesList();
       } catch(e) {
         sessionKey = null;
@@ -3525,7 +3526,7 @@
       list.innerHTML = '';
       for (var i=0;i<raw.length;i++) {
         var n=raw[i];
-        var icon = CAT_ICONS[n.cat||'note']||'📝';
+        var icon = CAT_ICONS[n.cat||'note']||'note';
         var preview = '';
         if (n.body && sessionKey) {
           try { var plain = await decryptNote(n.body); preview = plain.slice(0,40).replace(/\n/g,' '); } catch(e) {}
@@ -3788,6 +3789,7 @@
         callPeer = new Peer(peerId, { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 0 });
         callPeer.on('open', function() {
           _callPeerUsername = friendUsername;
+          traceLog('call', 'Called @'+friendUsername);
           window.FeltoraFirebase.sendCallSignal(friendUsername, {
             type: 'incoming', from: me, peerId: peerId, ts: Date.now()
           }).catch(function(){});
@@ -3962,6 +3964,80 @@
     window._feltoraCallsListen = startCallListener;
   }
 
+  // ── Trace — private activity log ────────────────────────────────
+  var TRACE_KEY = 'feltora-trace-v1';
+  var TRACE_CAP = 200;
+  var TRACE_ICONS = {
+    call:'call', message:'message', vault:'vault', game:'game',
+    music:'music', radio:'radio', login:'login', search:'search',
+    app:'app', wallet:'wallet'
+  };
+
+  function traceLog(type, detail) {
+    try {
+      var entries = JSON.parse(localStorage.getItem(TRACE_KEY) || '[]');
+      entries.unshift({ type: type, detail: String(detail||''), ts: Date.now() });
+      if (entries.length > TRACE_CAP) entries = entries.slice(0, TRACE_CAP);
+      localStorage.setItem(TRACE_KEY, JSON.stringify(entries));
+    } catch(e) {}
+  }
+
+  function initTrace() {
+    var list = document.getElementById('trace-list');
+    var summary = document.getElementById('trace-summary');
+    var clearBtn = document.getElementById('trace-clear-btn');
+    if (!list) return;
+
+    function render() {
+      var entries = [];
+      try { entries = JSON.parse(localStorage.getItem(TRACE_KEY) || '[]'); } catch(e) {}
+      // summary counts
+      var counts = {};
+      entries.forEach(function(e) { counts[e.type] = (counts[e.type]||0)+1; });
+      if (summary) {
+        summary.innerHTML = Object.keys(counts).map(function(k) {
+          return '<span class="trace-chip"><span class="trace-chip-type">'+escapePhoneHtml(k)+'</span><span class="trace-chip-count">'+counts[k]+'</span></span>';
+        }).join('');
+      }
+      if (!entries.length) {
+        list.innerHTML = '<p class="trace-empty">No activity recorded yet.<br>Your actions appear here as you use the app.</p>';
+        return;
+      }
+      var today = new Date().toDateString();
+      var yesterday = new Date(Date.now()-86400000).toDateString();
+      var lastDate = null;
+      list.innerHTML = entries.map(function(e) {
+        var d = new Date(e.ts);
+        var dateStr = d.toDateString();
+        var label = dateStr === today ? 'Today' : dateStr === yesterday ? 'Yesterday' : d.toLocaleDateString([],{month:'short',day:'numeric'});
+        var header = '';
+        if (label !== lastDate) { lastDate = label; header = '<div class="trace-date-header">'+escapePhoneHtml(label)+'</div>'; }
+        var time = d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+        return header + '<div class="trace-row">'
+          +'<span class="trace-dot trace-dot-'+escapePhoneHtml(e.type)+'"></span>'
+          +'<span class="trace-row-body"><strong>'+escapePhoneHtml(e.type)+'</strong>'
+          +(e.detail ? ' <span>'+escapePhoneHtml(e.detail)+'</span>' : '')+'</span>'
+          +'<span class="trace-time">'+time+'</span>'
+          +'</div>';
+      }).join('');
+    }
+
+    if (clearBtn) clearBtn.addEventListener('click', function() {
+      if (!window.confirm('Clear your entire activity log?')) return;
+      localStorage.removeItem(TRACE_KEY);
+      render();
+    });
+
+    // render when view opens
+    var traceView = document.getElementById('phone-trace');
+    if (traceView) {
+      new MutationObserver(function() {
+        if (traceView.classList.contains('active')) render();
+      }).observe(traceView, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
+
   function initPhoneApp() {
     var phoneApp = document.getElementById('phone-app');
     if (!phoneApp) return;
@@ -3976,6 +4052,7 @@
     initCalculator();
     initVault();
     initCalls();
+    initTrace();
     verifyWalletReturn();
     window.addEventListener('feltora:wallet-updated', function(event) {
       handleWalletUpdate(event.detail);

@@ -4560,6 +4560,17 @@
     setInterval(fetchWeather, 600000);
     setInterval(setOnline, 60000);
     setInterval(updateUnreadBadges, 10000);
+    // global hack notification listener — fires even when terminal is closed
+    (function listenHackNotifications() {
+      var myName = window.FeltoraAuth && window.FeltoraAuth.currentUser();
+      if (!myName || !window.FeltoraFirebase || !window.FeltoraFirebase.listen) return;
+      var lastSeen = Date.now();
+      window.FeltoraFirebase.listen('/notifications/'+myName, function(data) {
+        if (!data || !data.ts || data.ts <= lastSeen) return;
+        lastSeen = data.ts;
+        showToast('🚨 @'+data.from+' hacked you with '+data.tool+'! -'+(data.dmg||0)+' DEF');
+      });
+    })();
   });
 
   function initRadar() {
@@ -4822,16 +4833,20 @@
       }).catch(function() { targetsEl.innerHTML = '<span class="term-hint">Could not load targets</span>'; });
     }
 
+    // track pending attack timeouts so live result can cancel them
+    var _pendingAttacks = {};
+
     function launchAttack(target) {
       const atk = ATTACKS[selectedTool];
       if (!atk) return;
       const myName = me();
       if (!myName) { print('Sign in to attack.', 'term-err'); return; }
+      const attackId = Date.now();
       print(atk.msg, 'term-info');
       print('Attack packet sent to '+target+'. Waiting for result…', 'term-info');
       addLog('Attacked '+target+' with '+atk.name);
-      if (typeof fbPush === 'function') fbPush('/hacks/'+target, {from:myName, tool:selectedTool, ts:Date.now()});
-      // apply real Firebase effects immediately
+      if (typeof fbPush === 'function') fbPush('/hacks/'+target, {from:myName, tool:selectedTool, ts:attackId, id:attackId});
+      // real Firebase effects
       if (selectedTool === 'ddos' && typeof fbSet === 'function') {
         fbSet('/online/'+target, {online:false, ts:0});
         print('DDoS: knocked '+target+' offline.', 'term-ok');
@@ -4845,20 +4860,10 @@
           if (d) print('Rootkit: '+target+' — LVL '+d.level+' | DEF '+d.def+' | Credits '+d.credits, 'term-ok');
         });
       }
-      // auto-resolve after 5s if target never responds
-      var resolved = false;
-      var _resKey = fbListen ? fbListen('/hack-results/'+myName, function() { resolved = true; }) : null;
-      setTimeout(function() {
-        if (resolved) return;
-        if (_resKey) try { _resKey.close(); } catch(e) {}
-        const xpEarned = Math.max(10, (atk.defDmg||0) + (atk.xpDrain||0));
-        stats.xp += xpEarned;
-        stats.credits += atk.creditReward || 2;
-        stats.level = Math.floor(stats.xp / 100) + 1;
-        saveStats(stats); refreshUI();
-        print('HIT CONFIRMED on '+target+'! +'+xpEarned+' XP, +'+(atk.creditReward||2)+' Credits', 'term-ok');
-        showBragBtn(target, atk.name, xpEarned, atk.creditReward||2);
-        // steal credits from target on SQL inject
+      // auto-resolve after 5s only if live result hasn't come back
+      _pendingAttacks[attackId] = setTimeout(function() {
+        delete _pendingAttacks[attackId];
+        applyHitReward(target, atk);
         if (selectedTool === 'inject' && typeof fbGet === 'function') {
           fbGet('/player-stats/'+target).then(function(d) {
             if (!d) return;
@@ -4872,6 +4877,21 @@
           });
         }
       }, 5000);
+    }
+
+    function applyHitReward(target, atk) {
+      const prevLevel = stats.level;
+      const xpEarned = Math.max(10, (atk.defDmg||0) + (atk.xpDrain||0));
+      stats.xp += xpEarned;
+      stats.credits += atk.creditReward || 2;
+      stats.level = Math.floor(stats.xp / 100) + 1;
+      saveStats(stats); refreshUI();
+      print('HIT CONFIRMED on '+target+'! +'+xpEarned+' XP, +'+(atk.creditReward||2)+' Credits', 'term-ok');
+      if (stats.level > prevLevel) {
+        print('⚡ LEVEL UP! You are now LVL '+stats.level, 'term-ok');
+        showToast('⚡ Level up! You reached LVL '+stats.level);
+      }
+      showBragBtn(target, atk.name, xpEarned, atk.creditReward||2);
     }
 
     function showBragBtn(target, toolName, xpEarned, creditsEarned) {
@@ -4946,7 +4966,9 @@
           saveStats(stats); refreshUI();
           print('HIT: '+latest.from+' used '+atk.name+' on you! -'+dmg+' DEF', 'term-err');
           addLog('Hit by '+latest.from+' with '+atk.name+' (-'+dmg+' DEF)');
-          showToast('@'+latest.from+' is hacking you! -'+dmg+' DEF');
+          showToast('🚨 @'+latest.from+' hacked you with '+atk.name+'! -'+dmg+' DEF');
+          // write notification so victim sees it even outside terminal
+          if (typeof fbSet === 'function') fbSet('/notifications/'+myName, {from:latest.from, tool:atk.name, dmg:dmg, ts:Date.now()});
           if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:myName, result:'hit', tool:latest.tool, earned:(atk.creditReward||2), ts:Date.now()});
           // Trap Wire auto counter
           if (stats.firmware.includes('trapwire') && typeof fbPush === 'function') {
@@ -4974,17 +4996,15 @@
         const atk = ATTACKS[latest.tool] || {name:latest.tool, creditReward:2};
         if (latest.result === 'blocked') {
           print('Your '+atk.name+' on '+latest.from+' was BLOCKED by their defenses.', 'term-err');
+          // cancel auto-resolve — target responded
+          Object.keys(_pendingAttacks).forEach(function(id) { clearTimeout(_pendingAttacks[id]); delete _pendingAttacks[id]; });
         } else if (latest.result === 'deflected') {
           print('Your '+atk.name+' on '+latest.from+' was DEFLECTED by their proxy.', 'term-err');
+          Object.keys(_pendingAttacks).forEach(function(id) { clearTimeout(_pendingAttacks[id]); delete _pendingAttacks[id]; });
         } else if (latest.result === 'hit') {
+          Object.keys(_pendingAttacks).forEach(function(id) { clearTimeout(_pendingAttacks[id]); delete _pendingAttacks[id]; });
           const earned = latest.earned || atk.creditReward || 2;
-          const xpEarned = Math.max(10, (atk.defDmg||0) + (atk.xpDrain||0));
-          stats.xp += xpEarned;
-          stats.credits += earned;
-          stats.level = Math.floor(stats.xp / 100) + 1;
-          saveStats(stats); refreshUI();
-          print('HIT CONFIRMED on '+latest.from+'! +'+xpEarned+' XP, +'+earned+' Credits', 'term-ok');
-          showBragBtn(latest.from, atk.name, xpEarned, earned);
+          applyHitReward(latest.from, Object.assign({}, atk, {creditReward: earned}));
           addLog('Hit '+latest.from+' with '+atk.name+' (+'+earned+' Credits)');
         }
       });

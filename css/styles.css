@@ -7232,3 +7232,13 @@ h1 {
 .incoming-action-wrap { display:flex; flex-direction:column; align-items:center; gap:6px; }
 .incoming-action-label { font-size:.62rem; color:rgba(255,255,255,0.55); }
 .incoming-call-actions { display:flex; gap:28px; margin-top:8px; }
+
+/* ── Radio tuner style ───────────────────────────────────────────── */
+.radio-station-btn { display:flex; align-items:center; gap:10px; width:100%; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:10px 14px; cursor:pointer; text-align:left; }
+.radio-station-btn.active { background:rgba(0,240,168,0.1); border-color:rgba(0,240,168,0.35); }
+.radio-station-btn:active { opacity:.75; }
+.radio-freq { font:800 1rem/1 system-ui,sans-serif; color:var(--accent); min-width:72px; letter-spacing:-.01em; }
+.radio-sname { flex:1; font:600 .75rem/1.3 system-ui,sans-serif; color:#eef6f1; }
+.radio-live-dot { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,0.2); flex-shrink:0; }
+.radio-station-btn.active .radio-live-dot { background:#ff3b30; box-shadow:0 0 6px #ff3b30; animation:radio-pulse 1.2s ease-in-out infinite; }
+@keyframes radio-pulse { 0%,100%{opacity:1} 50%{opacity:.3} }

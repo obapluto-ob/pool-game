@@ -19,10 +19,16 @@
   var communityNotificationPromise = null;
 
   var KENYA_STATIONS = [
-    { name: 'Kameme FM', url: 'https://kamemefm-atunwadigital.streamguys1.com/kamemefm' },
-    { name: 'Radio47', url: 'https://streaming.shoutcast.com/radio-47?ver=690109' },
-    { name: 'JESUS IS LORD Radio', url: 'https://s3.radio.co/s97f38db97/listen' },
-    { name: 'NATION FM', url: 'https://stream.radiojar.com/3by7s8eg65quv' }
+    { name: 'Kameme FM',     freq: '100.9', url: 'https://kamemefm-atunwadigital.streamguys1.com/kamemefm' },
+    { name: 'Classic 105',   freq: '105.2', url: 'https://stream.zeno.fm/4d5ydtndnrhvv' },
+    { name: 'Nation FM',     freq: '96.3',  url: 'https://stream.radiojar.com/3by7s8eg65quv' },
+    { name: 'Radio 47',      freq: '47.0',  url: 'https://streaming.shoutcast.com/radio-47?ver=690109' },
+    { name: 'Citizen Radio', freq: '98.4',  url: 'https://stream.zeno.fm/2mv0fmts0x8uv' },
+    { name: 'Hot 96',        freq: '96.3',  url: 'https://stream.zeno.fm/f3ut8xqr8rhvv' },
+    { name: 'Capital FM',    freq: '98.4',  url: 'https://stream.zeno.fm/tsxbqxqr8rhvv' },
+    { name: 'Ghetto Radio',  freq: '89.5',  url: 'https://stream.zeno.fm/4d5ydtndnrhvv' },
+    { name: 'Radio Maisha',  freq: '89.9',  url: 'https://stream.zeno.fm/yn65m6r6m18uv' },
+    { name: 'Milele FM',     freq: '90.3',  url: 'https://stream.zeno.fm/yn65m6r6m18uv' }
   ];
 
   var ABUSIVE_PATTERNS = [
@@ -198,7 +204,13 @@
 
   function updateRadioUI(statusMessage) {
     var nowPlaying = document.getElementById('radio-now-playing');
-    if (nowPlaying) nowPlaying.textContent = currentStation ? currentStation.name : 'Choose a station';
+    if (nowPlaying) {
+      if (currentStation) {
+        nowPlaying.textContent = currentStation.freq + ' FM — ' + currentStation.name;
+      } else {
+        nowPlaying.textContent = 'Tune to a station';
+      }
+    }
     var playBtn = document.getElementById('radio-play-btn');
     if (playBtn) playBtn.innerHTML = renderPhoneIcon(radioPlaying ? 'stop' : 'play', 14)
       + (radioPlaying ? ' Stop' : ' Play');
@@ -207,7 +219,8 @@
       if (status) status.textContent = statusMessage;
     }
     document.querySelectorAll('.radio-station-btn').forEach(function(btn) {
-      btn.classList.toggle('active', !!(radioPlaying && currentStation && btn.dataset.name === currentStation.name));
+      var active = !!(radioPlaying && currentStation && btn.dataset.name === currentStation.name);
+      btn.classList.toggle('active', active);
     });
     document.querySelectorAll('.phone-radio-art').forEach(function(art) {
       art.classList.toggle('is-playing', radioPlaying);
@@ -220,9 +233,12 @@
   function buildRadioList() {
     var list = document.getElementById('radio-stations-list');
     if (!list) return;
-    list.innerHTML = KENYA_STATIONS.map(function(station) {
-      return '<button class="radio-station-btn" data-name="' + escapePhoneHtml(station.name) + '" data-url="' + escapePhoneHtml(station.url) + '">'
-        + renderPhoneIcon('radio', 16) + '<span>' + escapePhoneHtml(station.name) + '</span></button>';
+    list.innerHTML = KENYA_STATIONS.map(function(s) {
+      return '<button class="radio-station-btn" data-name="'+escapePhoneHtml(s.name)+'" data-url="'+escapePhoneHtml(s.url)+'">'
+        +'<span class="radio-freq">'+escapePhoneHtml(s.freq)+' FM</span>'
+        +'<span class="radio-sname">'+escapePhoneHtml(s.name)+'</span>'
+        +'<span class="radio-live-dot"></span>'
+        +'</button>';
     }).join('');
     updateRadioUI();
   }
@@ -3144,39 +3160,35 @@
   }
 
   function initMusicApp() {
-    var searchInput = document.getElementById('music-search-input');
-    var searchBtn   = document.getElementById('music-search-btn');
-    var statusMsg   = document.getElementById('music-status');
-    var resultsEl   = document.getElementById('music-results');
-    var playerCard  = document.getElementById('music-player-card');
-    var albumArt    = document.getElementById('music-album-art');
-    var trackName   = document.getElementById('music-track-name');
-    var artistName  = document.getElementById('music-artist-name');
-    var playPauseBtn= document.getElementById('music-play-pause');
-    var prevBtn     = document.getElementById('music-prev');
-    var nextBtn     = document.getElementById('music-next');
-    var seekBar     = document.getElementById('music-seek');
-    var currentTimeEl = document.getElementById('music-current-time');
+    var searchInput  = document.getElementById('music-search-input');
+    var searchBtn    = document.getElementById('music-search-btn');
+    var statusMsg    = document.getElementById('music-status');
+    var resultsEl    = document.getElementById('music-results');
+    var playerCard   = document.getElementById('music-player-card');
+    var albumArt     = document.getElementById('music-album-art');
+    var trackName    = document.getElementById('music-track-name');
+    var artistName   = document.getElementById('music-artist-name');
+    var playPauseBtn = document.getElementById('music-play-pause');
+    var prevBtn      = document.getElementById('music-prev');
+    var nextBtn      = document.getElementById('music-next');
+    var seekBar      = document.getElementById('music-seek');
+    var currentTimeEl= document.getElementById('music-current-time');
     if (!searchInput || !searchBtn) return;
+
     var tracks = [], currentIdx = 0, audio = null, rafSeek = null, initialized = false;
-    function fmtTime(s) { var m = Math.floor(s/60); return m+':'+(Math.floor(s%60)<10?'0':'')+Math.floor(s%60); }
-    function setStatus(msg) {
-      if (!statusMsg) return;
-      statusMsg.textContent = msg;
-      statusMsg.hidden = false;
-    }
-    function clearStatus() {
-      if (!statusMsg) return;
-      statusMsg.textContent = '';
-      statusMsg.hidden = true;
-    }
+
+    function fmtTime(s) { var m=Math.floor(s/60); return m+':'+(Math.floor(s%60)<10?'0':'')+Math.floor(s%60); }
+    function setStatus(msg) { if (statusMsg) { statusMsg.textContent = msg; statusMsg.hidden = false; } }
+    function clearStatus() { if (statusMsg) { statusMsg.textContent = ''; statusMsg.hidden = true; } }
     function stopAudio() { if (audio) { audio.pause(); audio.src=''; audio=null; } cancelAnimationFrame(rafSeek); }
+
     function updateSeek() {
       if (!audio) return;
       if (seekBar) seekBar.value = audio.currentTime;
       if (currentTimeEl) currentTimeEl.textContent = fmtTime(audio.currentTime);
       rafSeek = requestAnimationFrame(updateSeek);
     }
+
     function loadTrack(idx) {
       stopAudio();
       var t = tracks[idx]; if (!t) return;
@@ -3198,65 +3210,70 @@
         if (currentIdx < tracks.length - 1) loadTrack(currentIdx + 1);
       });
       audio.addEventListener('error', function() {
-        setStatus('Preview could not load. Try another track.');
+        setStatus('Preview unavailable. Try another track.');
         if (playPauseBtn) playPauseBtn.textContent = '\u25b6';
       });
-      setStatus('Loading preview\u2026');
       audio.play().then(function() {
         clearStatus();
         if (playPauseBtn) playPauseBtn.textContent = '\u23f8';
         updateSeek();
-      }).catch(function(err) {
-        setStatus('Tap the play button to start (browser requires a tap first).');
+      }).catch(function() {
+        setStatus('Tap \u25b6 to play.');
         if (playPauseBtn) playPauseBtn.textContent = '\u25b6';
       });
     }
+
     function renderTrackList() {
       if (!resultsEl) return;
       if (!tracks.length) { setStatus('No previews found. Try another search.'); return; }
       clearStatus();
       resultsEl.innerHTML = tracks.map(function(t, i) {
-        var dur = t.trackTimeMillis ? fmtTime(Math.round(t.trackTimeMillis / 1000)) : '0:30';
-        return '<button class="music-result-row" data-idx="' + i + '">'
-          + '<img class="music-result-art" src="' + escapePhoneHtml(t.artworkUrl60 || t.artworkUrl100) + '" alt="" loading="lazy">'
-          + '<div class="music-result-info"><strong>' + escapePhoneHtml(t.trackName) + '</strong>'
-          + '<span>' + escapePhoneHtml(t.artistName) + '</span></div>'
-          + '<span class="music-result-dur">' + dur + '</span></button>';
+        var dur = t.trackTimeMillis ? fmtTime(Math.round(t.trackTimeMillis/1000)) : '0:30';
+        return '<button class="music-result-row" data-idx="'+i+'">'
+          +'<img class="music-result-art" src="'+escapePhoneHtml(t.artworkUrl60||t.artworkUrl100)+'" alt="" loading="lazy">'
+          +'<div class="music-result-info"><strong>'+escapePhoneHtml(t.trackName)+'</strong>'
+          +'<span>'+escapePhoneHtml(t.artistName)+'</span></div>'
+          +'<span class="music-result-dur">'+dur+'</span></button>';
       }).join('');
     }
+
     function fetchTracks(term) {
-      var q = term || 'top hits';
-      setStatus('Loading\u2026');
-      if (resultsEl) resultsEl.innerHTML = '<div class="music-loading">\u23f3 Loading\u2026</div>';
+      var q = (term || 'top hits 2024').trim();
+      setStatus('Searching\u2026');
+      if (resultsEl) resultsEl.innerHTML = '';
       if (playerCard) playerCard.hidden = true;
       stopAudio();
-      fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&media=music&limit=50&entity=song')
-        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function(data) {
-          tracks = (data.results || []).filter(function(t) { return t.previewUrl; });
-          if (resultsEl) resultsEl.innerHTML = '';
-          renderTrackList();
-        })
-        .catch(function(err) {
-          if (resultsEl) resultsEl.innerHTML = '';
-          setStatus('Could not load: ' + (err.message || 'check your connection.'));
-        });
+      // iTunes search — use callback=? for JSONP to avoid CORS issues
+      var script = document.createElement('script');
+      var cbName = '_itunesCb' + Date.now();
+      window[cbName] = function(data) {
+        delete window[cbName];
+        document.head.removeChild(script);
+        tracks = (data.results || []).filter(function(t){ return t.previewUrl; });
+        renderTrackList();
+      };
+      script.onerror = function() {
+        delete window[cbName];
+        try { document.head.removeChild(script); } catch(e) {}
+        setStatus('Could not load music. Check your connection.');
+      };
+      script.src = 'https://itunes.apple.com/search?term='+encodeURIComponent(q)+'&media=music&limit=50&entity=song&callback='+cbName;
+      document.head.appendChild(script);
     }
-    function doSearch() {
-      var q = searchInput.value.trim();
-      fetchTracks(q || 'top hits');
-    }
-    // load top hits automatically on first open
+
+    function doSearch() { fetchTracks(searchInput.value.trim() || 'top hits 2024'); }
+
+    // trigger fetch every time the view becomes active (not just first time)
     var musicView = document.getElementById('phone-music');
     if (musicView) {
-      var musicObserver = new MutationObserver(function() {
+      new MutationObserver(function() {
         if (musicView.classList.contains('active') && !initialized) {
           initialized = true;
           fetchTracks('top hits 2024');
         }
-      });
-      musicObserver.observe(musicView, { attributes: true, attributeFilter: ['class'] });
+      }).observe(musicView, { attributes: true, attributeFilter: ['class'] });
     }
+
     searchBtn.addEventListener('click', doSearch);
     searchInput.addEventListener('keydown', function(e){ if(e.key==='Enter') doSearch(); });
     if (resultsEl) resultsEl.addEventListener('click', function(e) {

@@ -3238,30 +3238,33 @@
     }
 
     function fetchTracks(term) {
-      var q = (term || 'top hits 2024').trim();
+      var q = (term || 'top hits').trim();
       setStatus('Searching\u2026');
       if (resultsEl) resultsEl.innerHTML = '';
       if (playerCard) playerCard.hidden = true;
       stopAudio();
-      // iTunes search — use callback=? for JSONP to avoid CORS issues
-      var script = document.createElement('script');
-      var cbName = '_itunesCb' + Date.now();
-      window[cbName] = function(data) {
-        delete window[cbName];
-        document.head.removeChild(script);
-        tracks = (data.results || []).filter(function(t){ return t.previewUrl; });
-        renderTrackList();
-      };
-      script.onerror = function() {
-        delete window[cbName];
-        try { document.head.removeChild(script); } catch(e) {}
-        setStatus('Could not load music. Check your connection.');
-      };
-      script.src = 'https://itunes.apple.com/search?term='+encodeURIComponent(q)+'&media=music&limit=50&entity=song&callback='+cbName;
-      document.head.appendChild(script);
+      // Deezer public API — free, CORS-enabled, no key needed
+      fetch('https://api.deezer.com/search?q=' + encodeURIComponent(q) + '&limit=50&output=json')
+        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function(data) {
+          tracks = (data.data || []).filter(function(t) { return t.preview; }).map(function(t) {
+            return {
+              trackName: t.title,
+              artistName: t.artist && t.artist.name || '',
+              artworkUrl60: t.album && t.album.cover_small || '',
+              artworkUrl100: t.album && t.album.cover_medium || '',
+              previewUrl: t.preview,
+              trackTimeMillis: t.duration ? t.duration * 1000 : 30000
+            };
+          });
+          renderTrackList();
+        })
+        .catch(function(err) {
+          setStatus('Could not load music: ' + (err.message || 'check your connection.'));
+        });
     }
 
-    function doSearch() { var q=searchInput.value.trim()||'top hits 2024'; traceLog('music','Searched: '+q); fetchTracks(q); }
+    function doSearch() { var q=searchInput.value.trim()||'top hits'; traceLog('music','Searched: '+q); fetchTracks(q); }
 
     // trigger fetch every time the view becomes active (not just first time)
     var musicView = document.getElementById('phone-music');
@@ -3269,7 +3272,7 @@
       new MutationObserver(function() {
         if (musicView.classList.contains('active') && !initialized) {
           initialized = true;
-          fetchTracks('top hits 2024');
+          fetchTracks('top hits');
         }
       }).observe(musicView, { attributes: true, attributeFilter: ['class'] });
     }
@@ -3534,7 +3537,7 @@
         var btn = document.createElement('button');
         btn.className = 'vault-note-row';
         btn.dataset.idx = i;
-        btn.innerHTML = '<span class="vault-note-icon">'+icon+'</span>'
+        btn.innerHTML = '<span class="vault-note-icon vault-cat-'+escapePhoneHtml(icon)+'"></span>'
           +'<span class="vault-note-info"><strong>'+escapePhoneHtml(n.title||'Untitled')+'</strong>'
           +(preview?'<span>'+escapePhoneHtml(preview)+'</span>':'')+'</span>'
           +'<span class="vault-note-date">'+( n.ts ? new Date(n.ts).toLocaleDateString([],{month:'short',day:'numeric'}) : '')+'</span>';
@@ -3962,6 +3965,7 @@
 
     window._feltoraCallsRender = renderCallContacts;
     window._feltoraCallsListen = startCallListener;
+    window._feltoraStartCall = startCall;
   }
 
   // ── Trace — private activity log ────────────────────────────────
@@ -4226,8 +4230,13 @@
         if (tabId === 'profile') phoneUpdateProfile();
       }
       if (callBtn) {
-        if (window._feltoraCallsRender) window._feltoraCallsRender();
-        phoneShowView('calls');
+        var callTarget = callBtn.dataset.friend;
+        if (callTarget && window._feltoraStartCall) {
+          window._feltoraStartCall(callTarget);
+        } else {
+          if (window._feltoraCallsRender) window._feltoraCallsRender();
+          phoneShowView('calls');
+        }
       }
       if (msgBtn) {
         phoneShowView('contacts');

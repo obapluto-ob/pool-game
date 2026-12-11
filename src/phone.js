@@ -3608,6 +3608,9 @@
   var incomingCallListener = null;
   var CALLS_PATH_PREFIX = '/calls/';
   var dialToneCtx = null, dialToneInterval = null;
+  var remoteAudioEl = null, speakerGain = null, speakerLoud = false;
+  var ringCtx = null, ringInterval = null;
+
   function startDialTone() {
     stopDialTone();
     try {
@@ -3636,31 +3639,48 @@
     if (dialToneCtx) { try { dialToneCtx.close(); } catch(e) {} dialToneCtx = null; }
   }
 
+  // Incoming ring tone (higher pitched, faster cadence)
+  function startRingTone() {
+    stopRingTone();
+    try {
+      ringCtx = new (window.AudioContext || window.webkitAudioContext)();
+      function ring() {
+        if (!ringCtx) return;
+        var t = ringCtx.currentTime;
+        [[0,480],[0.2,620],[0.4,480],[0.6,620]].forEach(function(pair) {
+          var osc = ringCtx.createOscillator();
+          var gain = ringCtx.createGain();
+          osc.frequency.value = pair[1]; osc.type = 'sine';
+          gain.gain.setValueAtTime(0, t+pair[0]);
+          gain.gain.linearRampToValueAtTime(0.25, t+pair[0]+0.02);
+          gain.gain.setValueAtTime(0.25, t+pair[0]+0.14);
+          gain.gain.linearRampToValueAtTime(0, t+pair[0]+0.16);
+          osc.connect(gain); gain.connect(ringCtx.destination);
+          osc.start(t+pair[0]); osc.stop(t+pair[0]+0.16);
+        });
+      }
+      ring();
+      ringInterval = setInterval(ring, 2000);
+    } catch(e) {}
+  }
+  function stopRingTone() {
+    clearInterval(ringInterval); ringInterval = null;
+    if (ringCtx) { try { ringCtx.close(); } catch(e) {} ringCtx = null; }
+  }
+
   function initCalls() {
     function getCallsContactsList() { return document.getElementById('calls-contacts-list'); }
     var contactsList = getCallsContactsList();
-    var callsActive  = document.getElementById('calls-active');
-    var incomingOverlay = document.getElementById('incoming-call-overlay');
     if (!contactsList) return;
 
-    function fmtCallTime(s) {
-      var m=Math.floor(s/60); return m+':'+(s%60<10?'0':'')+s%60;
-    }
-
+    function fmtCallTime(s) { var m=Math.floor(s/60); return m+':'+(s%60<10?'0':'')+s%60; }
     function startCallTimer() {
       callSeconds = 0;
       var timerEl = document.getElementById('calls-timer');
-      callTimer = setInterval(function() {
-        callSeconds++;
-        if (timerEl) timerEl.textContent = fmtCallTime(callSeconds);
-      }, 1000);
+      callTimer = setInterval(function() { callSeconds++; if (timerEl) timerEl.textContent = fmtCallTime(callSeconds); }, 1000);
     }
-
     function stopCallTimer() { clearInterval(callTimer); callTimer = null; }
-
-    function setCallStatus(msg) {
-      var el = document.getElementById('calls-status'); if (el) el.textContent = msg;
-    }
+    function setCallStatus(msg) { var el = document.getElementById('calls-status'); if (el) el.textContent = msg; }
 
     function showActiveCall(peerName) {
       var active = document.getElementById('calls-active');
@@ -3669,25 +3689,40 @@
       if (nameEl) nameEl.textContent = peerName;
       if (avatarEl) avatarEl.textContent = peerName.slice(0,1).toUpperCase();
       if (active) active.hidden = false;
-      if (contactsList) contactsList.style.display = 'none';
+      contactsList.style.display = 'none';
+    }
+
+    function hideKeypad() {
+      var kp = document.getElementById('calls-keypad');
+      if (kp) kp.hidden = true;
+      var tog = document.getElementById('calls-keypad-toggle');
+      if (tog) tog.classList.remove('active');
     }
 
     function endCall(reason) {
       stopCallTimer();
       stopDialTone();
+      stopRingTone();
+      hideKeypad();
       if (activeCall) { try { activeCall.close(); } catch(e){} activeCall = null; }
       if (callStream) { callStream.getTracks().forEach(function(t){t.stop();}); callStream = null; }
       if (callPeer) { try { callPeer.destroy(); } catch(e){} callPeer = null; }
+      if (remoteAudioEl) { remoteAudioEl.srcObject = null; remoteAudioEl = null; }
+      speakerGain = null; speakerLoud = false;
+      var muteBtn = document.getElementById('calls-mute');
+      var spkBtn  = document.getElementById('calls-speaker');
+      if (muteBtn) muteBtn.classList.remove('active');
+      if (spkBtn)  spkBtn.classList.remove('active');
       var active = document.getElementById('calls-active');
       if (active) active.hidden = true;
-      if (contactsList) contactsList.style.display = '';
-      setCallStatus('Call ended' + (reason ? ': ' + reason : ''));
-      // clean up signaling
+      contactsList.style.display = '';
+      if (reason) setCallStatus(reason);
       var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
       if (me && window.FeltoraFirebase) window.FeltoraFirebase.clearCallSignal(me).catch(function(){});
     }
 
     function hideIncoming() {
+      stopRingTone();
       var ov = document.getElementById('incoming-call-overlay');
       if (ov) ov.hidden = true;
     }
@@ -3699,6 +3734,26 @@
       if (nameEl) nameEl.textContent = '@' + callerName;
       if (avatarEl) avatarEl.textContent = callerName.slice(0,1).toUpperCase();
       if (ov) ov.hidden = false;
+      startRingTone();
+    }
+
+    function attachRemoteAudio(stream) {
+      try {
+        var actx = new (window.AudioContext || window.webkitAudioContext)();
+        var src  = actx.createMediaStreamSource(stream);
+        var gain = actx.createGain();
+        gain.gain.value = speakerLoud ? 2.5 : 1.0;
+        src.connect(gain);
+        gain.connect(actx.destination);
+        speakerGain = gain;
+        remoteAudioEl = new Audio();
+        remoteAudioEl.srcObject = stream;
+        remoteAudioEl.play().catch(function(){});
+      } catch(e) {
+        remoteAudioEl = new Audio();
+        remoteAudioEl.srcObject = stream;
+        remoteAudioEl.play().catch(function(){});
+      }
     }
 
     async function getPeerJS() {
@@ -3718,26 +3773,25 @@
       if (!window.FeltoraFirebase) { showToast('Calls are unavailable right now.'); return; }
       try {
         callStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      } catch(e) {
-        showToast('Microphone access is required to make calls.'); return;
-      }
+      } catch(e) { showToast('Microphone access is required to make calls.'); return; }
       try {
         var Peer = await getPeerJS();
         var peerId = 'feltora-' + me + '-' + Date.now();
         callPeer = new Peer(peerId, { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 0 });
         callPeer.on('open', function() {
-          // signal the callee via Firebase
           window.FeltoraFirebase.sendCallSignal(friendUsername, {
             type: 'incoming', from: me, peerId: peerId, ts: Date.now()
           }).catch(function(){});
           showActiveCall('@' + friendUsername);
           setCallStatus('Ringing\u2026');
           startDialTone();
-          // timeout if no answer in 30s
+          // 25s ring then voicemail message
           var ringTimeout = setTimeout(function() {
             if (activeCall) return;
-            endCall('No answer');
-          }, 30000);
+            stopDialTone();
+            setCallStatus('Forwarding to voicemail\u2026');
+            setTimeout(function() { endCall(''); setCallStatus('Call ended'); }, 3000);
+          }, 25000);
           callPeer.on('call', function(call) {
             clearTimeout(ringTimeout);
             activeCall = call;
@@ -3746,19 +3800,14 @@
               stopDialTone();
               setCallStatus('Connected');
               startCallTimer();
-              var audio = new Audio();
-              audio.srcObject = remoteStream;
-              audio.play().catch(function(){});
+              attachRemoteAudio(remoteStream);
             });
-            call.on('close', function() { endCall(); });
+            call.on('close', function() { endCall('Call ended'); });
             call.on('error', function(e) { endCall(e.message); });
           });
         });
-        callPeer.on('error', function(e) { endCall(e.message); });
-      } catch(e) {
-        endCall(e.message);
-        showToast('Call failed: ' + (e.message || 'unknown error'));
-      }
+        callPeer.on('error', function(e) { endCall(e.message); showToast('Call failed: ' + (e.message || 'unknown error')); });
+      } catch(e) { endCall(e.message); showToast('Call failed: ' + (e.message || 'unknown error')); }
     }
 
     async function acceptCall(signal) {
@@ -3780,20 +3829,16 @@
           call.on('stream', function(remoteStream) {
             setCallStatus('Connected');
             startCallTimer();
-            var audio = new Audio();
-            audio.srcObject = remoteStream;
-            audio.play().catch(function(){});
+            attachRemoteAudio(remoteStream);
           });
-          call.on('close', function() { endCall(); });
+          call.on('close', function() { endCall('Call ended'); });
           call.on('error', function(e) { endCall(e.message); });
-          // clear signal so it doesn't re-trigger
           window.FeltoraFirebase.clearCallSignal(me).catch(function(){});
         });
         callPeer.on('error', function(e) { endCall(e.message); });
       } catch(e) { endCall(e.message); }
     }
 
-    // Render contacts list for calling
     function renderCallContacts() {
       var list = document.getElementById('calls-contacts-list'); if (!list) return;
       var auth = window.FeltoraAuth;
@@ -3804,24 +3849,55 @@
         return '<button class="calls-contact-row" data-call="'+escapePhoneHtml(f)+'">'
           +'<span class="calls-contact-avatar">'+escapePhoneHtml(f.slice(0,1).toUpperCase())+'</span>'
           +'<span class="calls-contact-name">@'+escapePhoneHtml(f)+'</span>'
-          +'<span class="calls-call-icon">📞</span></button>';
+          +'<span class="calls-call-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></span>'
+          +'</button>';
       }).join('');
     }
 
-    if (contactsList) contactsList.addEventListener('click', function(e) {
+    contactsList.addEventListener('click', function(e) {
       var row = e.target.closest('.calls-contact-row');
       if (row) startCall(row.dataset.call);
     });
 
     var endBtn = document.getElementById('calls-end');
-    if (endBtn) endBtn.addEventListener('click', function() { endCall('You ended the call'); });
+    if (endBtn) endBtn.addEventListener('click', function() { endCall('Call ended'); });
 
     var muteBtn = document.getElementById('calls-mute');
     var muted = false;
     if (muteBtn) muteBtn.addEventListener('click', function() {
       muted = !muted;
       if (callStream) callStream.getAudioTracks().forEach(function(t){ t.enabled = !muted; });
-      muteBtn.style.opacity = muted ? '0.4' : '1';
+      muteBtn.classList.toggle('active', muted);
+    });
+
+    var spkBtn = document.getElementById('calls-speaker');
+    if (spkBtn) spkBtn.addEventListener('click', function() {
+      speakerLoud = !speakerLoud;
+      if (speakerGain) speakerGain.gain.value = speakerLoud ? 2.5 : 1.0;
+      spkBtn.classList.toggle('active', speakerLoud);
+    });
+
+    var kpToggle = document.getElementById('calls-keypad-toggle');
+    if (kpToggle) kpToggle.addEventListener('click', function() {
+      var kp = document.getElementById('calls-keypad');
+      if (!kp) return;
+      var open = kp.hidden;
+      kp.hidden = !open;
+      kpToggle.classList.toggle('active', open);
+    });
+
+    var keypadEl = document.getElementById('calls-keypad');
+    if (keypadEl) keypadEl.addEventListener('click', function(e) {
+      var key = e.target.closest('.calls-key');
+      if (!key) return;
+      var d = document.getElementById('calls-keypad-display');
+      if (d) d.textContent = (d.textContent || '') + key.dataset.key;
+      if (activeCall && activeCall.peerConnection) {
+        try {
+          var sender = activeCall.peerConnection.getSenders().find(function(s){ return s.track && s.track.kind === 'audio'; });
+          if (sender && sender.dtmf) sender.dtmf.insertDTMF(key.dataset.key);
+        } catch(e) {}
+      }
     });
 
     var acceptBtn = document.getElementById('incoming-accept');
@@ -3830,25 +3906,22 @@
     if (acceptBtn) acceptBtn.addEventListener('click', function() { if (pendingSignal) acceptCall(pendingSignal); pendingSignal = null; });
     if (rejectBtn) rejectBtn.addEventListener('click', function() { hideIncoming(); pendingSignal = null; });
 
-    // Listen for incoming calls via Firebase
     function startCallListener() {
       var me = window.FeltoraAuth && window.FeltoraAuth.currentUser();
       if (!me || !window.FeltoraFirebase) return;
       if (incomingCallListener) { try { incomingCallListener.close(); } catch(e){} }
       incomingCallListener = window.FeltoraFirebase.listenCallSignal(me, function(data) {
         if (!data || data.type !== 'incoming') return;
-        if (Date.now() - data.ts > 60000) return; // ignore stale signals
-        if (activeCall) return; // already in a call
+        if (Date.now() - data.ts > 60000) return;
+        if (activeCall) return;
         pendingSignal = data;
         showIncoming(data.from);
-        // notify via phone banner
         if (window.FeltoraPhone && window.FeltoraPhone.notify) {
           window.FeltoraPhone.notify('@' + data.from + ' is calling you');
         }
       });
     }
 
-    // expose renderCallContacts and startCallListener for openApp
     window._feltoraCallsRender = renderCallContacts;
     window._feltoraCallsListen = startCallListener;
   }

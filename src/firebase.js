@@ -528,7 +528,9 @@
     listen: fbListen,
     // Call signaling
     sendCallSignal:   function(roomId, data) { return fbSet('/calls/' + roomId, data); },
-    listenCallSignal: function(roomId, cb)   { return fbListen('/calls/' + roomId, cb); },
+    listenCallSignal: function(roomId, cb)   {
+      return fbListenAuthenticated('/calls/' + roomId, function(data) { cb(data); });
+    },
     clearCallSignal:  function(roomId)       { return fbDelete('/calls/' + roomId); }
   };
 })();

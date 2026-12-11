@@ -4555,7 +4555,8 @@
     closeBtn.addEventListener('click', () => { sheet.hidden = true; });
     callBtn.addEventListener('click', () => {
       sheet.hidden = true;
-      if (selectedUser) phoneShowView('phone-calls');
+      if (selectedUser && window._feltoraStartCall) window._feltoraStartCall(selectedUser.username);
+      else if (selectedUser) phoneShowView('phone-calls');
     });
     msgBtn.addEventListener('click', () => {
       sheet.hidden = true;
@@ -4576,18 +4577,22 @@
         statusEl.textContent = 'Scanning…';
         const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
         if (me && typeof fbSet === 'function') fbSet('/radar/'+me, {lat:myPos.lat,lng:myPos.lng,ts:Date.now()});
-        if (me && typeof fbGet === 'function') fbGet('/radar').then(data => {
-          nearbyUsers = [];
-          if (data) Object.entries(data).forEach(function(entry) {
-            const uname = entry[0], udata = entry[1];
-            if (uname === me || !udata.lat) return;
-            const km = haversine(myPos.lat,myPos.lng,udata.lat,udata.lng);
-            if (km > 50) return;
-            const pos2 = latLngToXY(udata.lat,udata.lng,myPos.lat,myPos.lng);
-            nearbyUsers.push({username:uname,lat:udata.lat,lng:udata.lng,_km:km,_x:pos2.x,_y:pos2.y});
+        if (me && typeof fbGet === 'function') fbGet('/radar').then(function(data) {
+          return fbGet('/shields').then(function(shields) {
+            nearbyUsers = [];
+            if (data) Object.entries(data).forEach(function(entry) {
+              const uname = entry[0], udata = entry[1];
+              if (uname === me || !udata.lat) return;
+              // skip users with Ghost Mode active
+              if (shields && shields[uname] && shields[uname].ghost) return;
+              const km = haversine(myPos.lat,myPos.lng,udata.lat,udata.lng);
+              if (km > 50) return;
+              const pos2 = latLngToXY(udata.lat,udata.lng,myPos.lat,myPos.lng);
+              nearbyUsers.push({username:uname,lat:udata.lat,lng:udata.lng,_km:km,_x:pos2.x,_y:pos2.y});
+            });
+            statusEl.textContent = nearbyUsers.length ? nearbyUsers.length+' player(s) nearby' : 'No players nearby';
+            renderBlipList();
           });
-          statusEl.textContent = nearbyUsers.length ? nearbyUsers.length+' player(s) nearby' : 'No players nearby';
-          renderBlipList();
         });
       }, function() { statusEl.textContent = 'Location denied'; });
     });
@@ -4773,8 +4778,11 @@
           if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:me, result:'hit', tool:latest.tool, earned:(atk.creditReward||2), ts:Date.now()});
           // Trap Wire auto counter
           if (stats.firmware.includes('trapwire') && typeof fbPush === 'function') {
-            fbPush('/hacks/'+latest.from, {from:me, tool:'ping', ts:Date.now()});
-            print('Trap Wire fired — auto counter-hack sent to '+latest.from+'!', 'term-ok');
+            // mirror attacker's own tool back at them
+            const counterTool = latest.tool || 'ping';
+            fbPush('/hacks/'+latest.from, {from:me, tool:counterTool, ts:Date.now(), trapwire:true});
+            print('Trap Wire fired — mirrored '+atk.name+' back at '+latest.from+'!', 'term-ok');
+            addLog('Trap Wire countered '+latest.from+' with '+atk.name);
           } else if (stats.upgrades.includes('honeypot') && typeof fbPush === 'function') {
             fbPush('/hacks/'+latest.from, {from:me, tool:'honeypot', ts:Date.now()});
             print('Honeypot triggered — counter-attack sent!', 'term-ok');
@@ -4876,6 +4884,26 @@
         renderShop();
         print(fw.name+' firmware installed! '+fw.desc, 'term-ok');
         addLog('Bought firmware: '+fw.name);
+        // write active shields/flags to Firebase
+        if (key === 'ghostmode' && typeof fbSet === 'function') {
+          fbSet('/shields/'+me, {ghost:true, ts:Date.now()});
+          print('Ghost Mode active — you are now hidden from Radar scans.', 'term-ok');
+        }
+        if (key === 'vpnshield' && typeof fbSet === 'function') {
+          fbSet('/shields/'+me, Object.assign({vpn:true, ts:Date.now()}, stats.firmware.includes('ghostmode') ? {ghost:true} : {}));
+          print('VPN Shield active — attackers see increased resistance.', 'term-ok');
+        }
+        if (key === 'proxyx') {
+          fetch('/api/proxy-check', {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({username:me, firmware:stats.firmware})
+          }).then(function(r){ return r.json(); }).then(function(d) {
+            if (d.error) { print('ProxyX: '+d.error, 'term-err'); return; }
+            print('ProxyX connected — '+d.host+':'+d.port+' ('+d.type+')', 'term-ok');
+            print(d.note, 'term-info');
+          }).catch(function() { print('ProxyX: could not reach proxy server.', 'term-err'); });
+        }
       });
     });
 

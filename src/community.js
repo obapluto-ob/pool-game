@@ -495,7 +495,8 @@ async function communityRecordWin() {
 window.FeltoraCommunity = {
   refresh: communityRefresh,
   getPosts: function() { return communityPosts.slice(); },
-  recordWin: communityRecordWin
+  recordWin: communityRecordWin,
+  post: communityPost
 };
 
 const communityFeed = document.getElementById('community-feed');

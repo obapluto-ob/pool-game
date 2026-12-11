@@ -7382,6 +7382,8 @@ input, textarea, select { font-size: 16px !important; }
 .term-line.term-err  { color:#ff453a; }
 .term-line.term-ok   { color:#30d158; }
 .term-line.term-info { color:#ffd60a; }
+.term-brag-btn { display:block; width:100%; margin-top:8px; padding:10px; background:linear-gradient(135deg,#00f064,#00c8ff); color:#000; font-weight:800; font-size:13px; border:none; border-radius:10px; cursor:pointer; letter-spacing:.5px; }
+.term-brag-btn:disabled { opacity:.6; cursor:default; }
 .terminal-tabs { display:flex; border-top:1px solid #1a1a1a; border-bottom:1px solid #1a1a1a; flex-shrink:0; }
 .term-tab { flex:1; padding:8px 4px; background:none; border:none; color:#888; font-size:12px; cursor:pointer; }
 .term-tab.active { color:#00f064; border-bottom:2px solid #00f064; }

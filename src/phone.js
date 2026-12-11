@@ -4857,6 +4857,7 @@
         stats.level = Math.floor(stats.xp / 100) + 1;
         saveStats(stats); refreshUI();
         print('HIT CONFIRMED on '+target+'! +'+xpEarned+' XP, +'+(atk.creditReward||2)+' Credits', 'term-ok');
+        showBragBtn(target, atk.name, xpEarned, atk.creditReward||2);
         // steal credits from target on SQL inject
         if (selectedTool === 'inject' && typeof fbGet === 'function') {
           fbGet('/player-stats/'+target).then(function(d) {
@@ -4873,7 +4874,34 @@
       }, 5000);
     }
 
-    var _hackListeners = [];
+    function showBragBtn(target, toolName, xpEarned, creditsEarned) {
+      const existing = document.getElementById('term-brag-btn');
+      if (existing) existing.remove();
+      const btn = document.createElement('button');
+      btn.id = 'term-brag-btn';
+      btn.className = 'term-brag-btn';
+      btn.textContent = '📢 Post Hack';
+      btn.addEventListener('click', function() {
+        btn.disabled = true;
+        btn.textContent = 'Posting…';
+        const body = '🔓 Just hacked @'+target+' with '+toolName+'! +'+xpEarned+' XP, +'+creditsEarned+' Credits earned. Try me. #FELTORA #hacked';
+        if (window.FeltoraCommunity && window.FeltoraCommunity.post) {
+          window.FeltoraCommunity.post(body, 'win').then(function() {
+            btn.textContent = '✅ Posted!';
+            print('Hack posted to the feed — everyone can see it.', 'term-ok');
+            setTimeout(function() { btn.remove(); }, 3000);
+          }).catch(function(e) {
+            btn.disabled = false;
+            btn.textContent = '📢 Post Hack';
+            print('Post failed: '+(e && e.message || e), 'term-err');
+          });
+        } else {
+          btn.textContent = '❌ Feed unavailable';
+        }
+      });
+      screen.appendChild(btn);
+      screen.scrollTop = screen.scrollHeight;
+    }
     function listenIncoming() {
       const myName = me();
       if (!myName || typeof fbListen !== 'function') return;
@@ -4956,6 +4984,7 @@
           stats.level = Math.floor(stats.xp / 100) + 1;
           saveStats(stats); refreshUI();
           print('HIT CONFIRMED on '+latest.from+'! +'+xpEarned+' XP, +'+earned+' Credits', 'term-ok');
+          showBragBtn(latest.from, atk.name, xpEarned, earned);
           addLog('Hit '+latest.from+' with '+atk.name+' (+'+earned+' Credits)');
         }
       });

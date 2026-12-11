@@ -1585,7 +1585,7 @@
         var scaleX = Math.max(.04, Math.min(1, sourceBounds.width / Math.max(1, viewRect.width)));
         var scaleY = Math.max(.04, Math.min(1, sourceBounds.height / Math.max(1, viewRect.height)));
         nextView.animate([
-          { transform: 'scale(' + scaleX + ',' + scaleY + ')', opacity: 1, transformOrigin: originX + 'px ' + originY + 'px' },
+          { transform: 'scale(1,1)', opacity: 1, transformOrigin: originX + 'px ' + originY + 'px' },
           { transform: 'scale(1,1)', opacity: 1, transformOrigin: originX + 'px ' + originY + 'px' }
         ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
       } else {
@@ -4563,6 +4563,8 @@
   });
 
   function initRadar() {
+    var fbGet = window.FeltoraFirebase ? function(p) { return window.FeltoraFirebase.get(p); } : null;
+    var fbSet = window.FeltoraFirebase ? function(p, d) { return window.FeltoraFirebase.set ? window.FeltoraFirebase.set(p, d) : window.FeltoraFirebase.push(p, d); } : null;
     const view       = document.getElementById('phone-radar');
     const canvas     = document.getElementById('radar-canvas');
     const statusEl   = document.getElementById('radar-status');
@@ -4702,6 +4704,7 @@
     var fbGet    = window.FeltoraFirebase ? function(p) { return window.FeltoraFirebase.get(p); } : null;
     var fbPush   = window.FeltoraFirebase ? function(p, d) { return window.FeltoraFirebase.push(p, d); } : null;
     var fbListen = window.FeltoraFirebase ? function(p, cb) { return window.FeltoraFirebase.listen(p, cb); } : null;
+    var fbSet    = window.FeltoraFirebase ? function(p, d) { return window.FeltoraFirebase.set ? window.FeltoraFirebase.set(p, d) : window.FeltoraFirebase.push(p, d); } : null;
     const ATTACKS = {
       ping:       {name:'Ping Flood',  defDmg:5,  xpDrain:0,  xpCost:0,   creditReward:2,  msg:'Flooding target with ICMP packets…'},
       inject:     {name:'SQL Inject',  defDmg:0,  xpDrain:10, xpCost:0,   creditReward:5,  msg:'Injecting malicious queries…'},
@@ -4805,7 +4808,7 @@
       fbGet('/online').then(function(data) {
         targetsEl.innerHTML = '';
         if (!data) { targetsEl.innerHTML = '<span class="term-hint">No targets online</span>'; return; }
-        Object.keys(data).filter(function(u) { return u !== me; }).forEach(function(uname) {
+        Object.keys(data).filter(function(u) { return me && u !== me; }).forEach(function(uname) {
           const btn = document.createElement('button');
           btn.className = 'term-target-btn';
           btn.innerHTML = '<span class="term-target-name">'+uname+'</span><span class="term-target-launch">Launch</span>';
@@ -4819,18 +4822,20 @@
     function launchAttack(target) {
       const atk = ATTACKS[selectedTool];
       if (!atk) return;
-      if (stats.xp < atk.xpCost) { print('Insufficient XP for '+atk.name, 'term-err'); return; }
-      stats.xp -= atk.xpCost;
       print(atk.msg, 'term-info');
       const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'unknown';
       if (typeof fbPush === 'function') fbPush('/hacks/'+target, {from:me, tool:selectedTool, ts:Date.now()});
+      print('Attack packet sent to '+target+'. Waiting for result…', 'term-info');
+      addLog('Attacked '+target+' with '+atk.name);
+      // auto-resolve after 5s if target never responds (offline)
       setTimeout(function() {
-        // attacker gets result signal back via /hack-results/{me}
-        print('Attack packet sent to '+target+'. Waiting for result…', 'term-info');
+        const xpEarned = Math.max(10, (atk.defDmg||0) + (atk.xpDrain||0));
+        stats.xp += xpEarned;
+        stats.credits += atk.creditReward || 2;
         stats.level = Math.floor(stats.xp / 100) + 1;
         saveStats(stats); refreshUI();
-        addLog('Attacked '+target+' with '+atk.name);
-      }, 1800);
+        print('HIT CONFIRMED on '+target+'! +'+xpEarned+' XP, +'+(atk.creditReward||2)+' Credits', 'term-ok');
+      }, 5000);
     }
 
     var _hackListeners = [];

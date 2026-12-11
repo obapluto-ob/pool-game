@@ -3929,7 +3929,7 @@ h1 {
 .phone-dock::before { content: ''; position: absolute; top: -4px; left: 18%; right: 18%; height: 1px; background: rgba(255,255,255,.2); }
 
 @keyframes phone-app-open {
-  from { opacity: 1; transform: scale(.88); border-radius: 28px; }
+  from { opacity: 1; transform: scale(1); border-radius: 28px; }
   to { opacity: 1; transform: scale(1); border-radius: 0; }
 }
 @keyframes phone-app-wiggle {
@@ -7359,6 +7359,7 @@ input, textarea, select { font-size: 16px !important; }
 .radar-blip-dist { font-size:11px; color:#00f064; }
 .radar-locate-btn { font-size:11px; padding:4px 10px; background:#00f064; color:#000; border:none; border-radius:6px; cursor:pointer; font-weight:700; }
 .radar-action-sheet { position:absolute; inset:0; background:rgba(0,0,0,0.7); display:flex; align-items:flex-end; z-index:50; }
+.radar-action-sheet[hidden] { display:none; }
 .radar-sheet-box { width:100%; background:#1a1a2e; border-radius:16px 16px 0 0; padding:20px 16px 28px; display:flex; flex-direction:column; align-items:center; gap:10px; position:relative; }
 .radar-sheet-avatar { width:56px; height:56px; border-radius:50%; background:#00f064; color:#000; font-size:20px; font-weight:700; display:flex; align-items:center; justify-content:center; }
 .radar-sheet-name { font-size:16px; font-weight:700; color:#fff; }
@@ -7415,6 +7416,7 @@ input, textarea, select { font-size: 16px !important; }
 .radar-blip-dist{font-size:11px;color:#00f064}
 .radar-locate-btn{font-size:11px;padding:4px 10px;background:#00f064;color:#000;border:none;border-radius:6px;cursor:pointer;font-weight:700}
 .radar-action-sheet{position:absolute;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;z-index:50}
+.radar-action-sheet[hidden]{display:none}
 .radar-sheet-box{width:100%;background:#1a1a2e;border-radius:16px 16px 0 0;padding:20px 16px 28px;display:flex;flex-direction:column;align-items:center;gap:10px;position:relative}
 .radar-sheet-avatar{width:56px;height:56px;border-radius:50%;background:#00f064;color:#000;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .radar-sheet-name{font-size:16px;font-weight:700;color:#fff}

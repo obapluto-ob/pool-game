@@ -3252,41 +3252,68 @@
     }
 
     function fetchTracks(term) {
-      var q = (term || 'top hits').trim();
+      var q = (term || 'afrobeats').trim();
       setStatus('Searching\u2026');
       if (resultsEl) resultsEl.innerHTML = '';
       if (playerCard) playerCard.hidden = true;
       stopAudio();
-      // Deezer public API — free, CORS-enabled, no key needed
-      fetch('https://api.deezer.com/search?q=' + encodeURIComponent(q) + '&limit=50&output=json')
+      // JioSaavn public API — full songs 320kbps, free, no key, CORS OK
+      // GitHub: sumitkolhe/jiosaavn-api
+      fetch('https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=' + encodeURIComponent(q) + '&page=1&limit=50')
         .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function(data) {
-          tracks = (data.data || []).filter(function(t) { return t.preview; }).map(function(t) {
+          var results = (data.data && data.data.results) || [];
+          tracks = results.filter(function(t) {
+            var urls = t.downloadUrl || [];
+            return urls.length > 0;
+          }).map(function(t) {
+            var urls = t.downloadUrl || [];
+            // prefer 320kbps, fallback to highest available
+            var best = urls[urls.length - 1] || urls[0];
+            var imgs = t.image || [];
+            var artSm = imgs[0] && imgs[0].link || '';
+            var artLg = imgs[imgs.length - 1] && imgs[imgs.length - 1].link || artSm;
             return {
-              trackName: t.title,
-              artistName: t.artist && t.artist.name || '',
-              artworkUrl60: t.album && t.album.cover_small || '',
-              artworkUrl100: t.album && t.album.cover_medium || '',
-              previewUrl: t.preview,
-              trackTimeMillis: t.duration ? t.duration * 1000 : 30000
+              trackName: t.name || 'Unknown',
+              artistName: t.primaryArtists || '',
+              artworkUrl60: artSm,
+              artworkUrl100: artLg,
+              previewUrl: best.link || '',
+              trackTimeMillis: (t.duration || 30) * 1000
             };
-          });
+          }).filter(function(t) { return t.previewUrl; });
           renderTrackList();
+          if (!tracks.length) setStatus('No results found. Try another search.');
         })
         .catch(function(err) {
-          setStatus('Could not load music: ' + (err.message || 'check your connection.'));
+          // fallback to Deezer if JioSaavn fails
+          fetch('https://api.deezer.com/search?q=' + encodeURIComponent(q) + '&limit=50&output=json')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+              tracks = (data.data || []).filter(function(t) { return t.preview; }).map(function(t) {
+                return {
+                  trackName: t.title,
+                  artistName: t.artist && t.artist.name || '',
+                  artworkUrl60: t.album && t.album.cover_small || '',
+                  artworkUrl100: t.album && t.album.cover_medium || '',
+                  previewUrl: t.preview,
+                  trackTimeMillis: t.duration ? t.duration * 1000 : 30000
+                };
+              });
+              renderTrackList();
+            })
+            .catch(function() { setStatus('Could not load music. Check your connection.'); });
         });
     }
 
-    function doSearch() { var q=searchInput.value.trim()||'top hits'; traceLog('music','Searched: '+q); fetchTracks(q); }
+    function doSearch() { var q=searchInput.value.trim()||'afrobeats'; traceLog('music','Searched: '+q); fetchTracks(q); }
 
     // trigger fetch every time the view becomes active (not just first time)
     var musicView = document.getElementById('phone-music');
     if (musicView) {
       new MutationObserver(function() {
-        if (musicView.classList.contains('active') && !initialized) {
-          initialized = true;
-          fetchTracks('top hits');
+        if (musicView.classList.contains('active')) {
+          if (!initialized) { initialized = true; fetchTracks('afrobeats'); }
         }
       }).observe(musicView, { attributes: true, attributeFilter: ['class'] });
     }

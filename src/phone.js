@@ -2435,44 +2435,55 @@
       var dragIcon = null, dragGhost = null, dragOrigin = null, dragEditMode = false;
       var APP_ORDER_KEY = 'feltora-app-order';
 
+      function getActiveGrid() {
+        // return the grid on the currently visible page, or first grid as fallback
+        var activePage = app.querySelector('.phone-app-page.page-active') ||
+                         app.querySelector('.phone-app-page[data-page="0"]');
+        return activePage ? activePage.querySelector('.phone-app-grid') : app.querySelector('.phone-app-grid');
+      }
+
       function saveAppOrder() {
-        var grid = app.querySelector('.phone-app-grid');
-        if (!grid) return;
-        var order = Array.from(grid.querySelectorAll('.phone-app-icon[data-open]')).map(function(b) { return b.dataset.open; });
-        try { localStorage.setItem(APP_ORDER_KEY, JSON.stringify(order)); } catch(e) {}
+        // save per-page orders
+        var pages = app.querySelectorAll('.phone-app-page');
+        var allOrders = {};
+        pages.forEach(function(page) {
+          var idx = page.dataset.page;
+          allOrders[idx] = Array.from(page.querySelectorAll('.phone-app-icon[data-open]')).map(function(b) { return b.dataset.open; });
+        });
+        try { localStorage.setItem(APP_ORDER_KEY, JSON.stringify(allOrders)); } catch(e) {}
       }
 
       function loadAppOrder() {
-        var grid = app.querySelector('.phone-app-grid');
-        if (!grid) return;
         var saved;
         try { saved = JSON.parse(localStorage.getItem(APP_ORDER_KEY) || 'null'); } catch(e) { return; }
-        if (!Array.isArray(saved) || !saved.length) return;
-        // if saved order has duplicates (old bug), wipe it and start fresh
-        var uniqueSaved = [];
-        var seenCheck = new Set();
-        var hasDupe = false;
-        saved.forEach(function(id) { if (seenCheck.has(id)) { hasDupe=true; } else { seenCheck.add(id); uniqueSaved.push(id); } });
-        if (hasDupe) { try { localStorage.removeItem(APP_ORDER_KEY); } catch(e) {} return; }
-        var icons = Array.from(grid.querySelectorAll('.phone-app-icon[data-open]'));
-        var map = {};
-        icons.forEach(function(b) { map[b.dataset.open] = b; });
-        var seen = new Set();
-        uniqueSaved.filter(function(id) {
-          if (seen.has(id)) return false;
-          seen.add(id); return true;
-        }).forEach(function(id) { if (map[id]) grid.appendChild(map[id]); });
+        // support old flat array format — wipe it so pages render correctly
+        if (Array.isArray(saved)) { try { localStorage.removeItem(APP_ORDER_KEY); } catch(e) {} return; }
+        if (!saved || typeof saved !== 'object') return;
+        var pages = app.querySelectorAll('.phone-app-page');
+        pages.forEach(function(page) {
+          var idx = page.dataset.page;
+          var order = saved[idx];
+          if (!Array.isArray(order) || !order.length) return;
+          var grid = page.querySelector('.phone-app-grid');
+          if (!grid) return;
+          var map = {};
+          Array.from(grid.querySelectorAll('.phone-app-icon[data-open]')).forEach(function(b) { map[b.dataset.open] = b; });
+          var seen = new Set();
+          order.forEach(function(id) {
+            if (!seen.has(id) && map[id]) { seen.add(id); grid.appendChild(map[id]); }
+          });
+        });
       }
 
       function enterEditMode() {
         dragEditMode = true;
-        app.querySelector('.phone-app-grid').querySelectorAll('.phone-app-icon').forEach(function(b) {
+        app.querySelectorAll('.phone-app-page .phone-app-icon').forEach(function(b) {
           b.classList.add('is-wiggling');
         });
       }
       function exitEditMode() {
         dragEditMode = false;
-        app.querySelector('.phone-app-grid').querySelectorAll('.phone-app-icon').forEach(function(b) {
+        app.querySelectorAll('.phone-app-page .phone-app-icon').forEach(function(b) {
           b.classList.remove('is-wiggling');
         });
         saveAppOrder();
@@ -2498,18 +2509,20 @@
           document.body.appendChild(dragGhost);
           dragIcon.style.opacity = '0.3';
           suppressAppClick = { target: dragIcon, expires: Date.now() + 800 };
+          app.classList.add('is-dragging');
           if (app.setPointerCapture) app.setPointerCapture(event.pointerId);
         }, 520);
       });
 
       app.addEventListener('pointermove', function(event) {
         if (!dragIcon || !dragGhost) return;
+        event.preventDefault();
         var dx = event.clientX - dragOrigin.x;
         var dy = event.clientY - dragOrigin.y;
         var rect = dragIcon.getBoundingClientRect();
         dragGhost.style.left = (rect.left + dx) + 'px';
         dragGhost.style.top  = (rect.top  + dy) + 'px';
-        // find drop target
+        // find drop target within same page grid only
         dragGhost.style.display = 'none';
         var el = document.elementFromPoint(event.clientX, event.clientY);
         dragGhost.style.display = '';
@@ -2524,7 +2537,7 @@
             else grid.insertBefore(dragIcon, over);
           }
         }
-      });
+      }, {passive: false});
 
       function endDrag() {
         window.clearTimeout(longPressTimer);
@@ -2532,6 +2545,7 @@
         if (dragGhost) { dragGhost.remove(); dragGhost = null; }
         if (dragIcon) { dragIcon.style.opacity = ''; dragIcon = null; }
         dragOrigin = null;
+        app.classList.remove('is-dragging');
         if (dragEditMode) exitEditMode();
       }
 
@@ -4055,6 +4069,7 @@
       cur = idx;
       wrap.style.transition = animate === false ? 'none' : 'transform 0.32s cubic-bezier(.4,0,.2,1)';
       wrap.style.transform = 'translateX(-' + (cur * 100) + '%)';
+      pages.forEach(function(p, i) { p.classList.toggle('page-active', i === cur); });
       if (dots) dots.querySelectorAll('.phone-page-dot').forEach(function(d, i) {
         d.classList.toggle('active', i === cur);
       });

@@ -7601,3 +7601,18 @@ input, textarea, select { font-size: 16px !important; }
   background: #fff;
   transform: scale(1.25);
 }
+
+/* ── prevent text selection + pull-to-refresh during icon drag ── */
+.phone-app.is-dragging,
+.phone-app.is-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+#phone-home {
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: auto;
+}
+.phone-pages-wrap {
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: none;
+}

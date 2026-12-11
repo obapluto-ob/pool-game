@@ -7455,3 +7455,23 @@ input, textarea, select { font-size: 16px !important; }
 .term-upgrade-icon{font-size:18px}
 .term-log-list{display:flex;flex-direction:column;gap:4px}
 .term-log-entry{font-size:11px;color:#aaa;font-family:monospace;padding:4px 0;border-bottom:1px solid #111}
+
+/* ── Terminal v2 shop & SVG tool icons ── */
+.term-tool-icon { display:flex; align-items:center; justify-content:center; margin-bottom:4px; }
+.term-tool-btn { display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 6px; background:#0d1117; border:1px solid #30363d; border-radius:8px; color:#c9d1d9; font-size:11px; cursor:pointer; transition:border-color .2s,background .2s; }
+.term-tool-btn:hover { background:#161b22; border-color:#58a6ff; }
+.term-tool-btn.selected { border-color:#58a6ff; background:#1c2a3a; }
+.term-tool-btn strong { font-size:11px; }
+.term-tool-btn small { color:#8b949e; font-size:10px; }
+.term-shop-btn { display:flex; flex-direction:column; align-items:center; gap:3px; padding:12px 8px; background:#0d1117; border:1px solid #30363d; border-radius:10px; color:#c9d1d9; font-size:11px; cursor:pointer; transition:border-color .2s,background .2s; }
+.term-shop-btn:hover:not(:disabled) { background:#161b22; border-color:#f0883e; }
+.term-shop-btn:disabled { opacity:.5; cursor:default; }
+.term-shop-btn strong { font-size:12px; }
+.term-shop-btn small { color:#8b949e; font-size:10px; }
+.term-shop-status { font-size:10px; font-weight:600; color:#f0883e; margin-top:2px; }
+.term-shop-status.installed { color:#3fb950; }
+.term-upgrade-btn { display:flex; flex-direction:column; align-items:center; gap:3px; padding:12px 8px; background:#0d1117; border:1px solid #30363d; border-radius:10px; color:#c9d1d9; font-size:11px; cursor:pointer; transition:border-color .2s; }
+.term-upgrade-btn:hover:not(:disabled) { border-color:#58a6ff; background:#161b22; }
+.term-upgrade-btn.installed { border-color:#3fb950; opacity:.6; cursor:default; }
+.term-upgrade-btn strong { font-size:12px; }
+.term-upgrade-btn small { color:#8b949e; font-size:10px; }

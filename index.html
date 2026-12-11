@@ -859,6 +859,14 @@
                       <span class="pai-art pai-trace"></span>
                       <span>Trace</span>
                     </button>
+                    <button class="phone-app-icon" data-open="radar" aria-label="Radar">
+                      <span class="pai-art pai-radar"></span>
+                      <span>Radar</span>
+                    </button>
+                    <button class="phone-app-icon" data-open="terminal" aria-label="Terminal">
+                      <span class="pai-art pai-terminal"></span>
+                      <span>Terminal</span>
+                    </button>
                   </div>
                   <div class="phone-dock">
                     <button class="phone-app-icon dock-icon" data-open="feltora" aria-label="FELTORA">
@@ -1144,6 +1152,145 @@
                   <div class="trace-wrap">
                     <div class="trace-summary" id="trace-summary"></div>
                     <div id="trace-list" class="trace-list"></div>
+                  </div>
+                </div>
+
+                <!-- Radar app -->
+                <div class="phone-view" id="phone-radar">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Radar</span><button id="radar-locate-btn" class="radar-locate-btn" type="button">Locate Me</button></div>
+                  <div class="radar-wrap">
+                    <div class="radar-globe-wrap">
+                      <canvas id="radar-canvas" class="radar-canvas" width="300" height="300"></canvas>
+                      <div class="radar-sweep"></div>
+                    </div>
+                    <div class="radar-status" id="radar-status">Tap "Locate Me" to scan nearby players</div>
+                    <div id="radar-blips" class="radar-blips"></div>
+                  </div>
+                  <!-- Radar action sheet -->
+                  <div id="radar-action-sheet" class="radar-action-sheet" hidden>
+                    <div class="radar-sheet-box">
+                      <div class="radar-sheet-avatar" id="radar-sheet-avatar"></div>
+                      <div class="radar-sheet-name" id="radar-sheet-name">Player</div>
+                      <div class="radar-sheet-dist" id="radar-sheet-dist"></div>
+                      <div class="radar-sheet-actions">
+                        <button class="radar-action-btn" id="radar-action-call">
+                          <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg>
+                          <span>Call</span>
+                        </button>
+                        <button class="radar-action-btn" id="radar-action-msg">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                          <span>Message</span>
+                        </button>
+                        <button class="radar-action-btn" id="radar-action-ride">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M5 17H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v9a2 2 0 0 1-2 2h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+                          <span>Ride</span>
+                        </button>
+                      </div>
+                      <button class="radar-sheet-close" id="radar-sheet-close">&#x2715;</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Terminal / Hack app -->
+                <div class="phone-view" id="phone-terminal">
+                  <div class="phone-app-header"><button class="phone-back-btn" data-back="home">&#x2190;</button><span class="phone-app-title">Terminal</span><span id="terminal-level-badge" class="terminal-level-badge">LVL 1</span></div>
+                  <div class="terminal-wrap">
+                    <div class="terminal-stats-bar">
+                      <div class="terminal-stat"><span>ATK</span><strong id="term-atk">10</strong></div>
+                      <div class="terminal-stat"><span>DEF</span><strong id="term-def">10</strong></div>
+                      <div class="terminal-stat"><span>XP</span><strong id="term-xp">0</strong></div>
+                      <div class="terminal-stat"><span>Credits</span><strong id="term-credits">0</strong></div>
+                    </div>
+                    <div id="terminal-screen" class="terminal-screen"></div>
+                    <div class="terminal-tabs">
+                      <button class="term-tab active" data-term-tab="attack">Attack</button>
+                      <button class="term-tab" data-term-tab="defend">Defend</button>
+                      <button class="term-tab" data-term-tab="tools">Tools</button>
+                      <button class="term-tab" data-term-tab="shop">Shop</button>
+                      <button class="term-tab" data-term-tab="log">Log</button>
+                    </div>
+                    <div id="term-panel-attack" class="term-panel active">
+                      <p class="term-hint">Select a target and launch an attack. Hacking only affects in-game stats — never real data.</p>
+                      <div id="term-targets" class="term-targets"></div>
+                    </div>
+                    <div id="term-panel-defend" class="term-panel" hidden>
+                      <p class="term-hint">Upgrade your defenses. Higher DEF = higher chance to block attacks automatically.</p>
+                      <div class="term-defend-grid">
+                        <button class="term-upgrade-btn" data-upgrade="firewall">
+                          <span class="term-upgrade-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                          <strong>Firewall</strong><small>+5 DEF · 50 XP</small>
+                        </button>
+                        <button class="term-upgrade-btn" data-upgrade="proxy">
+                          <span class="term-upgrade-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+                          <strong>Proxy Chain</strong><small>Deflect 30% · 80 XP</small>
+                        </button>
+                        <button class="term-upgrade-btn" data-upgrade="honeypot">
+                          <span class="term-upgrade-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg></span>
+                          <strong>Honeypot</strong><small>Trap attacker · 120 XP</small>
+                        </button>
+                        <button class="term-upgrade-btn" data-upgrade="encrypt">
+                          <span class="term-upgrade-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+                          <strong>Encrypt All</strong><small>+10 DEF · 200 XP</small>
+                        </button>
+                      </div>
+                    </div>
+                    <div id="term-panel-tools" class="term-panel" hidden>
+                      <p class="term-hint">Select your attack tool. Smarter targets with high DEF may block or counter you.</p>
+                      <div class="term-tools-grid">
+                        <button class="term-tool-btn" data-tool="ping">
+                          <span class="term-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg></span>
+                          <strong>Ping Flood</strong><small>-5 DEF · Free</small>
+                        </button>
+                        <button class="term-tool-btn" data-tool="inject">
+                          <span class="term-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
+                          <strong>SQL Inject</strong><small>Steal 10 XP · 30 XP</small>
+                        </button>
+                        <button class="term-tool-btn" data-tool="bruteforce">
+                          <span class="term-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span>
+                          <strong>Brute Force</strong><small>-15 DEF · 60 XP</small>
+                        </button>
+                        <button class="term-tool-btn" data-tool="ransomware">
+                          <span class="term-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+                          <strong>Ransomware</strong><small>Lock cosmetic · 150 XP</small>
+                        </button>
+                        <button class="term-tool-btn" data-tool="rootkit">
+                          <span class="term-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
+                          <strong>Rootkit</strong><small>See their stats · 40 XP</small>
+                        </button>
+                        <button class="term-tool-btn" data-tool="ddos">
+                          <span class="term-tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+                          <strong>DDoS</strong><small>-20 DEF · 100 XP</small>
+                        </button>
+                      </div>
+                    </div>
+                    <div id="term-panel-shop" class="term-panel" hidden>
+                      <p class="term-hint">Firmware upgrades bought with Credits. Credits earned by winning hacks. Stronger firmware = harder to crack.</p>
+                      <div id="term-shop-grid" class="term-defend-grid">
+                        <button class="term-shop-btn" data-fw="proxyx">
+                          <span class="term-upgrade-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+                          <strong>ProxyX</strong><small>Deflect 50% · 30 Credits</small>
+                          <span class="term-shop-status" id="fw-status-proxyx"></span>
+                        </button>
+                        <button class="term-shop-btn" data-fw="vpnshield">
+                          <span class="term-upgrade-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg></span>
+                          <strong>VPN Shield</strong><small>+20 DEF · 50 Credits</small>
+                          <span class="term-shop-status" id="fw-status-vpnshield"></span>
+                        </button>
+                        <button class="term-shop-btn" data-fw="ghostmode">
+                          <span class="term-upgrade-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></span>
+                          <strong>Ghost Mode</strong><small>Hide from Radar · 80 Credits</small>
+                          <span class="term-shop-status" id="fw-status-ghostmode"></span>
+                        </button>
+                        <button class="term-shop-btn" data-fw="trapwire">
+                          <span class="term-upgrade-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M8.56 2.9A7 7 0 0 1 19 9v4"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><line x1="1" y1="1" x2="23" y2="23"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
+                          <strong>Trap Wire</strong><small>Auto counter-hack · 120 Credits</small>
+                          <span class="term-shop-status" id="fw-status-trapwire"></span>
+                        </button>
+                      </div>
+                    </div>
+                    <div id="term-panel-log" class="term-panel" hidden>
+                      <div id="term-log-list" class="term-log-list"></div>
+                    </div>
                   </div>
                 </div>
 

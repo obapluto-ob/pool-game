@@ -4601,14 +4601,14 @@
   }
 
   function initTerminal() {
-    const STORE_KEY = 'feltora-terminal-v1';
+    const STORE_KEY = 'feltora-terminal-v2';
     const ATTACKS = {
-      ping:       {name:'Ping Flood',  defDmg:5,  xpDrain:0,  xpCost:0,   msg:'Flooding target with ICMP packets…'},
-      inject:     {name:'SQL Inject',  defDmg:0,  xpDrain:10, xpCost:30,  msg:'Injecting malicious queries…'},
-      bruteforce: {name:'Brute Force', defDmg:15, xpDrain:0,  xpCost:60,  msg:'Cycling through 10M password combos…'},
-      ransomware: {name:'Ransomware',  defDmg:0,  xpDrain:0,  xpCost:150, cosmetic:true, msg:'Encrypting target cosmetics…'},
-      rootkit:    {name:'Rootkit',     defDmg:0,  xpDrain:0,  xpCost:40,  spy:true, msg:'Installing persistent rootkit…'},
-      ddos:       {name:'DDoS',        defDmg:20, xpDrain:0,  xpCost:100, msg:'Launching distributed flood…'}
+      ping:       {name:'Ping Flood',  defDmg:5,  xpDrain:0,  xpCost:0,   creditReward:2,  msg:'Flooding target with ICMP packets…'},
+      inject:     {name:'SQL Inject',  defDmg:0,  xpDrain:10, xpCost:30,  creditReward:5,  msg:'Injecting malicious queries…'},
+      bruteforce: {name:'Brute Force', defDmg:15, xpDrain:0,  xpCost:60,  creditReward:8,  msg:'Cycling through 10M password combos…'},
+      ransomware: {name:'Ransomware',  defDmg:0,  xpDrain:0,  xpCost:150, creditReward:20, cosmetic:true, msg:'Encrypting target cosmetics…'},
+      rootkit:    {name:'Rootkit',     defDmg:0,  xpDrain:0,  xpCost:40,  creditReward:6,  spy:true, msg:'Installing persistent rootkit…'},
+      ddos:       {name:'DDoS',        defDmg:20, xpDrain:0,  xpCost:100, creditReward:12, msg:'Launching distributed flood…'}
     };
     const DEFENSES = {
       firewall: {name:'Firewall',    defBonus:5,  xpCost:50},
@@ -4616,11 +4616,17 @@
       honeypot: {name:'Honeypot',    trap:true,   xpCost:120},
       encrypt:  {name:'Encrypt All', defBonus:10, xpCost:200}
     };
+    const FIRMWARE = {
+      proxyx:    {name:'ProxyX',      deflect:0.5, creditCost:30,  desc:'Deflects 50% of attacks'},
+      vpnshield: {name:'VPN Shield',  defBonus:20, creditCost:50,  desc:'+20 DEF permanently'},
+      ghostmode: {name:'Ghost Mode',  ghost:true,  creditCost:80,  desc:'Hides you from Radar'},
+      trapwire:  {name:'Trap Wire',   autowire:true,creditCost:120, desc:'Auto counter-hack on any hit'}
+    };
 
     function loadStats() {
       const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'guest';
       const raw = localStorage.getItem(STORE_KEY+'_'+me);
-      return raw ? JSON.parse(raw) : {atk:10,def:10,xp:0,level:1,credits:0,tools:[],upgrades:[],log:[]};
+      return raw ? JSON.parse(raw) : {atk:10,def:10,xp:0,level:1,credits:0,tools:[],upgrades:[],firmware:[],log:[]};
     }
     function saveStats(s) {
       const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'guest';
@@ -4638,6 +4644,9 @@
     if (!screen) return;
 
     let stats = loadStats();
+    // migrate old saves missing firmware/credits
+    if (!stats.firmware) stats.firmware = [];
+    if (!stats.credits) stats.credits = 0;
     let selectedTool = 'ping';
 
     function refreshUI() {
@@ -4673,6 +4682,22 @@
       });
     }
 
+    // DEF-based block chance: 0 DEF = 0%, 100 DEF = 60% cap
+    function blockChance() {
+      let def = stats.def;
+      if (stats.upgrades.includes('firewall')) def += 5;
+      if (stats.upgrades.includes('encrypt'))  def += 10;
+      if (stats.firmware.includes('vpnshield')) def += 20;
+      return Math.min(0.6, def / 200);
+    }
+
+    function deflectChance() {
+      let d = 0;
+      if (stats.upgrades.includes('proxy'))    d += 0.3;
+      if (stats.firmware.includes('proxyx'))   d += 0.5;
+      return Math.min(0.85, d);
+    }
+
     function loadTargets() {
       const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
       targetsEl.innerHTML = '<span class="term-hint">Loading online players…</span>';
@@ -4700,9 +4725,8 @@
       const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'unknown';
       if (typeof fbPush === 'function') fbPush('/hacks/'+target, {from:me, tool:selectedTool, ts:Date.now()});
       setTimeout(function() {
-        const earned = Math.max(10, (atk.defDmg||0) + (atk.xpDrain||0));
-        print('Attack on '+target+' delivered. +'+earned+' XP earned.', 'term-ok');
-        stats.xp += earned;
+        // attacker gets result signal back via /hack-results/{me}
+        print('Attack packet sent to '+target+'. Waiting for result…', 'term-info');
         stats.level = Math.floor(stats.xp / 100) + 1;
         saveStats(stats); refreshUI();
         addLog('Attacked '+target+' with '+atk.name);
@@ -4712,28 +4736,88 @@
     function listenIncoming() {
       const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
       if (!me || typeof fbListen !== 'function') return;
+
       fbListen('/hacks/'+me, function(snap) {
         if (!snap) return;
         const entries = Object.values(snap);
         const latest = entries[entries.length-1];
         if (!latest || Date.now()-latest.ts > 10000) return;
-        const atk = ATTACKS[latest.tool] || {name:latest.tool, defDmg:5};
-        let dmg = atk.defDmg || 0;
-        if (stats.upgrades.includes('firewall')) dmg = Math.max(0, dmg-5);
-        if (stats.upgrades.includes('encrypt'))  dmg = Math.max(0, dmg-10);
-        if (stats.upgrades.includes('proxy') && Math.random()<0.3) {
-          print('Proxy deflected attack from '+latest.from+'!', 'term-ok');
+        const atk = ATTACKS[latest.tool] || {name:latest.tool, defDmg:5, creditReward:2};
+
+        // --- alert via Trace ---
+        traceLog('hack', latest.from+' tried '+atk.name+' on you');
+
+        // --- skill-based defense ---
+        const blocked  = Math.random() < blockChance();
+        const deflected = !blocked && Math.random() < deflectChance();
+
+        if (blocked) {
+          print('BLOCKED: '+latest.from+' tried '+atk.name+' — your defenses held!', 'term-ok');
+          addLog('Blocked '+latest.from+'\'s '+atk.name);
+          showToast('@'+latest.from+' tried to hack you — BLOCKED');
+          // tell attacker they were blocked
+          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:me, result:'blocked', tool:latest.tool, ts:Date.now()});
+        } else if (deflected) {
+          print('DEFLECTED: '+latest.from+'\'s '+atk.name+' bounced off your proxy!', 'term-ok');
+          addLog('Deflected '+latest.from+'\'s '+atk.name);
+          showToast('@'+latest.from+' tried to hack you — DEFLECTED');
+          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:me, result:'deflected', tool:latest.tool, ts:Date.now()});
         } else {
+          let dmg = atk.defDmg || 0;
           stats.def = Math.max(0, stats.def - dmg);
           if (atk.xpDrain) stats.xp = Math.max(0, stats.xp - atk.xpDrain);
           saveStats(stats); refreshUI();
-          print('INCOMING: '+latest.from+' used '+atk.name+' on you! -'+dmg+' DEF', 'term-err');
-          addLog('Attacked by '+latest.from+' with '+atk.name);
-          showToast('⚠ '+latest.from+' is hacking you!');
-          if (stats.upgrades.includes('honeypot') && typeof fbPush === 'function') {
+          print('HIT: '+latest.from+' used '+atk.name+' on you! -'+dmg+' DEF', 'term-err');
+          addLog('Hit by '+latest.from+' with '+atk.name+' (-'+dmg+' DEF)');
+          showToast('@'+latest.from+' is hacking you! -'+dmg+' DEF');
+          if (typeof fbPush === 'function') fbPush('/hack-results/'+latest.from, {from:me, result:'hit', tool:latest.tool, earned:(atk.creditReward||2), ts:Date.now()});
+          // Trap Wire auto counter
+          if (stats.firmware.includes('trapwire') && typeof fbPush === 'function') {
+            fbPush('/hacks/'+latest.from, {from:me, tool:'ping', ts:Date.now()});
+            print('Trap Wire fired — auto counter-hack sent to '+latest.from+'!', 'term-ok');
+          } else if (stats.upgrades.includes('honeypot') && typeof fbPush === 'function') {
             fbPush('/hacks/'+latest.from, {from:me, tool:'honeypot', ts:Date.now()});
             print('Honeypot triggered — counter-attack sent!', 'term-ok');
           }
+        }
+      });
+
+      // listen for results of YOUR attacks
+      fbListen('/hack-results/'+me, function(snap) {
+        if (!snap) return;
+        const entries = Object.values(snap);
+        const latest = entries[entries.length-1];
+        if (!latest || Date.now()-latest.ts > 15000) return;
+        const atk = ATTACKS[latest.tool] || {name:latest.tool, creditReward:2};
+        if (latest.result === 'blocked') {
+          print('Your '+atk.name+' on '+latest.from+' was BLOCKED by their defenses.', 'term-err');
+        } else if (latest.result === 'deflected') {
+          print('Your '+atk.name+' on '+latest.from+' was DEFLECTED by their proxy.', 'term-err');
+        } else if (latest.result === 'hit') {
+          const earned = latest.earned || atk.creditReward || 2;
+          const xpEarned = Math.max(10, (atk.defDmg||0) + (atk.xpDrain||0));
+          stats.xp += xpEarned;
+          stats.credits += earned;
+          stats.level = Math.floor(stats.xp / 100) + 1;
+          saveStats(stats); refreshUI();
+          print('HIT CONFIRMED on '+latest.from+'! +'+xpEarned+' XP, +'+earned+' Credits', 'term-ok');
+          addLog('Hit '+latest.from+' with '+atk.name+' (+'+earned+' Credits)');
+        }
+      });
+    }
+
+    function renderShop() {
+      Object.keys(FIRMWARE).forEach(function(key) {
+        const el = document.getElementById('fw-status-'+key);
+        if (!el) return;
+        const btn = el.closest('.term-shop-btn');
+        if (stats.firmware.includes(key)) {
+          el.textContent = 'Installed';
+          el.className = 'term-shop-status installed';
+          if (btn) btn.disabled = true;
+        } else {
+          el.textContent = FIRMWARE[key].creditCost+' Credits';
+          el.className = 'term-shop-status';
         }
       });
     }
@@ -4748,6 +4832,7 @@
         if (panel) panel.hidden = false;
         if (tab === 'attack') loadTargets();
         if (tab === 'log') renderLog();
+        if (tab === 'shop') renderShop();
       });
     });
 
@@ -4777,13 +4862,30 @@
       });
     });
 
+    document.querySelectorAll('.term-shop-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const key = btn.dataset.fw;
+        const fw = FIRMWARE[key];
+        if (!fw) return;
+        if (stats.firmware.includes(key)) { print(fw.name+' already installed.', 'term-info'); return; }
+        if (stats.credits < fw.creditCost) { print('Need '+fw.creditCost+' Credits for '+fw.name+'. Earn credits by landing hits.', 'term-err'); return; }
+        stats.credits -= fw.creditCost;
+        stats.firmware.push(key);
+        if (fw.defBonus) stats.def += fw.defBonus;
+        saveStats(stats); refreshUI();
+        renderShop();
+        print(fw.name+' firmware installed! '+fw.desc, 'term-ok');
+        addLog('Bought firmware: '+fw.name);
+      });
+    });
+
     refreshUI();
-    print('FELTORA TERMINAL v1.0 — Story Mode Active');
-    print('All hacks are in-game only. No real systems affected.');
+    renderShop();
+    print('FELTORA TERMINAL v2.0 — Skill-based hacking active');
+    print('Higher DEF = harder to crack. Buy firmware with Credits.');
     loadTargets();
     listenIncoming();
   }
-
   window.FeltoraPhone = {
     open: openGamePhone,
     openApp: openPhoneApp,

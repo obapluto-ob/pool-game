@@ -7553,16 +7553,24 @@ input, textarea, select { font-size: 16px !important; }
 }
 
 /* ── PAGED HOME SCREEN ───────────────────────────────────────────────── */
-#phone-home { display: flex; flex-direction: column; overflow: hidden; }
+#phone-home {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .phone-pages-wrap {
   flex: 1;
   display: flex;
   flex-direction: row;
   overflow: hidden;
   position: relative;
-  touch-action: pan-y;
+  /* touch-action: none so JS handles both axes */
+  touch-action: none;
   will-change: transform;
-  transition: transform 0.32s cubic-bezier(.4,0,.2,1);
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .phone-app-page {
   min-width: 100%;
@@ -7601,18 +7609,9 @@ input, textarea, select { font-size: 16px !important; }
   background: #fff;
   transform: scale(1.25);
 }
-
-/* ── prevent text selection + pull-to-refresh during icon drag ── */
+/* prevent text selection + pull-to-refresh during icon drag */
 .phone-app.is-dragging,
 .phone-app.is-dragging * {
   user-select: none !important;
   -webkit-user-select: none !important;
-}
-#phone-home {
-  overscroll-behavior: none;
-  -webkit-overflow-scrolling: auto;
-}
-.phone-pages-wrap {
-  overscroll-behavior-x: none;
-  overscroll-behavior-y: none;
 }

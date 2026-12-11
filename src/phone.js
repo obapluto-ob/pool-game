@@ -4108,30 +4108,43 @@
       if (dot) goTo(parseInt(dot.dataset.dot, 10));
     });
 
-    // swipe
-    var startX = 0, startY = 0, dragging = false;
+    // swipe left/right between pages
+    var startX = 0, startY = 0, dragging = false, axis = null;
     wrap.addEventListener('pointerdown', function(e) {
       if (e.target.closest('[data-open]')) return;
-      startX = e.clientX; startY = e.clientY; dragging = true;
+      startX = e.clientX; startY = e.clientY;
+      dragging = true; axis = null;
       wrap.setPointerCapture && wrap.setPointerCapture(e.pointerId);
     }, {passive: true});
     wrap.addEventListener('pointermove', function(e) {
       if (!dragging) return;
-      var dx = e.clientX - startX, dy = e.clientY - startY;
-      if (Math.abs(dy) > Math.abs(dx) + 6) { dragging = false; return; }
+      var dx = e.clientX - startX;
+      var dy = e.clientY - startY;
+      // determine axis on first significant move
+      if (!axis) {
+        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+        axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      }
+      if (axis === 'y') return; // let vertical scroll happen normally
+      e.preventDefault();
       wrap.style.transition = 'none';
       wrap.style.transform = 'translateX(calc(-' + (cur * 100) + '% + ' + dx + 'px))';
-    }, {passive: true});
+    }, {passive: false});
     wrap.addEventListener('pointerup', function(e) {
       if (!dragging) return;
       dragging = false;
       var dx = e.clientX - startX;
-      if (dx < -40) goTo(cur + 1);
-      else if (dx > 40) goTo(cur - 1);
-      else goTo(cur);
+      if (axis === 'x') {
+        if (dx < -40) goTo(cur + 1);
+        else if (dx > 40) goTo(cur - 1);
+        else goTo(cur);
+      } else {
+        goTo(cur); // snap back
+      }
+      axis = null;
     }, {passive: true});
     wrap.addEventListener('pointercancel', function() {
-      if (dragging) { dragging = false; goTo(cur); }
+      dragging = false; axis = null; goTo(cur);
     }, {passive: true});
 
     goTo(0, false);

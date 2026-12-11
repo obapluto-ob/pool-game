@@ -4821,14 +4821,23 @@
       }, 1800);
     }
 
+    var _hackListeners = [];
     function listenIncoming() {
       const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
       if (!me || typeof fbListen !== 'function') return;
+      // close any existing listeners before opening new ones — prevents duplicate firing
+      _hackListeners.forEach(function(es) { try { es.close(); } catch(e) {} });
+      _hackListeners = [];
 
-      fbListen('/hacks/'+me, function(snap) {
+      var _seenHackKeys = new Set();
+      var es1 = fbListen('/hacks/'+me, function(snap) {
         if (!snap) return;
-        const entries = Object.values(snap);
-        const latest = entries[entries.length-1];
+        const entries = Object.entries(snap);
+        // only process keys we haven't seen before
+        const newEntries = entries.filter(function(e) { return !_seenHackKeys.has(e[0]); });
+        newEntries.forEach(function(e) { _seenHackKeys.add(e[0]); });
+        if (!newEntries.length) return;
+        const latest = newEntries[newEntries.length-1][1];
         if (!latest || Date.now()-latest.ts > 10000) return;
         const atk = ATTACKS[latest.tool] || {name:latest.tool, defDmg:5, creditReward:2};
 
@@ -4874,10 +4883,14 @@
       });
 
       // listen for results of YOUR attacks
-      fbListen('/hack-results/'+me, function(snap) {
+      var _seenResultKeys = new Set();
+      var es2 = fbListen('/hack-results/'+me, function(snap) {
         if (!snap) return;
-        const entries = Object.values(snap);
-        const latest = entries[entries.length-1];
+        const entries = Object.entries(snap);
+        const newEntries = entries.filter(function(e) { return !_seenResultKeys.has(e[0]); });
+        newEntries.forEach(function(e) { _seenResultKeys.add(e[0]); });
+        if (!newEntries.length) return;
+        const latest = newEntries[newEntries.length-1][1];
         if (!latest || Date.now()-latest.ts > 15000) return;
         const atk = ATTACKS[latest.tool] || {name:latest.tool, creditReward:2};
         if (latest.result === 'blocked') {
@@ -4895,6 +4908,7 @@
           addLog('Hit '+latest.from+' with '+atk.name+' (+'+earned+' Credits)');
         }
       });
+      _hackListeners = [es1, es2];
     }
 
     function renderShop() {

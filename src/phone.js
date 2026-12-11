@@ -4053,6 +4053,8 @@
     initVault();
     initCalls();
     initTrace();
+    initRadar();
+    initTerminal();
     verifyWalletReturn();
     window.addEventListener('feltora:wallet-updated', function(event) {
       handleWalletUpdate(event.detail);
@@ -4163,6 +4165,8 @@
         if (app === 'vault') {} // initialized at startup
         if (app === 'calls') { if (window._feltoraCallsRender) window._feltoraCallsRender(); }
         if (app === 'snake') {} // initialized at startup
+        if (app === 'radar') {} // initialized at startup
+        if (app === 'terminal') {} // initialized at startup
         phoneShowView(app, { source: icon });
         if (app === 'camera') void startPhoneCamera();
       }
@@ -4457,6 +4461,319 @@
     setInterval(setOnline, 60000);
     setInterval(updateUnreadBadges, 10000);
   });
+
+  function initRadar() {
+    const view       = document.getElementById('phone-radar');
+    const canvas     = document.getElementById('radar-canvas');
+    const statusEl   = document.getElementById('radar-status');
+    const blipsEl    = document.getElementById('radar-blips');
+    const locateBtn  = document.getElementById('radar-locate-btn');
+    const sheet      = document.getElementById('radar-action-sheet');
+    const sheetName  = document.getElementById('radar-sheet-name');
+    const sheetDist  = document.getElementById('radar-sheet-dist');
+    const sheetAvatar= document.getElementById('radar-sheet-avatar');
+    const closeBtn   = document.getElementById('radar-sheet-close');
+    const callBtn    = document.getElementById('radar-action-call');
+    const msgBtn     = document.getElementById('radar-action-msg');
+    const rideBtn    = document.getElementById('radar-action-ride');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height, CX = W/2, CY = H/2, R = W/2 - 10;
+    let angle = 0, animId = null, myPos = null, nearbyUsers = [], selectedUser = null;
+
+    function drawGlobe() {
+      ctx.clearRect(0, 0, W, H);
+      const bg = ctx.createRadialGradient(CX, CY, 0, CX, CY, R);
+      bg.addColorStop(0, '#0a2a1a'); bg.addColorStop(1, '#000');
+      ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI*2);
+      ctx.fillStyle = bg; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,240,100,0.15)'; ctx.lineWidth = 1;
+      [R*0.33, R*0.66, R].forEach(r => { ctx.beginPath(); ctx.arc(CX, CY, r, 0, Math.PI*2); ctx.stroke(); });
+      ctx.beginPath(); ctx.moveTo(CX-R, CY); ctx.lineTo(CX+R, CY);
+      ctx.moveTo(CX, CY-R); ctx.lineTo(CX, CY+R); ctx.stroke();
+      ctx.save(); ctx.translate(CX, CY); ctx.rotate(angle);
+      const sweep = ctx.createLinearGradient(0, 0, R, 0);
+      sweep.addColorStop(0, 'rgba(0,240,100,0.5)'); sweep.addColorStop(1, 'rgba(0,240,100,0)');
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,R,-0.4,0); ctx.closePath();
+      ctx.fillStyle = sweep; ctx.fill(); ctx.restore();
+      nearbyUsers.forEach(u => {
+        if (!u._x) return;
+        ctx.beginPath(); ctx.arc(u._x, u._y, 5, 0, Math.PI*2);
+        ctx.fillStyle = '#00f064'; ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = '9px monospace';
+        ctx.fillText(u.username.slice(0,8), u._x+7, u._y+4);
+      });
+      ctx.beginPath(); ctx.arc(CX, CY, 5, 0, Math.PI*2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+    }
+
+    function animate() { angle += 0.03; drawGlobe(); animId = requestAnimationFrame(animate); }
+
+    function latLngToXY(lat, lng, myLat, myLng) {
+      const scale = R / 0.05;
+      const dx = (lng - myLng) * scale * Math.cos(myLat * Math.PI/180);
+      const dy = -(lat - myLat) * scale;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist > R - 10) { const f=(R-10)/dist; return {x:CX+dx*f, y:CY+dy*f}; }
+      return {x: CX+dx, y: CY+dy};
+    }
+
+    function haversine(lat1,lng1,lat2,lng2) {
+      const Rk=6371, dLat=(lat2-lat1)*Math.PI/180, dLng=(lng2-lng1)*Math.PI/180;
+      const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+      return Rk*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    }
+
+    function renderBlipList() {
+      blipsEl.innerHTML = '';
+      nearbyUsers.forEach(u => {
+        const d = document.createElement('div');
+        d.className = 'radar-blip-item';
+        d.innerHTML = '<span class="radar-blip-dot"></span><span class="radar-blip-name">'+u.username+'</span><span class="radar-blip-dist">'+(u._km ? u._km.toFixed(1)+'km' : '')+'</span>';
+        d.addEventListener('click', () => openSheet(u));
+        blipsEl.appendChild(d);
+      });
+    }
+
+    function openSheet(u) {
+      selectedUser = u;
+      sheetName.textContent = u.username;
+      sheetDist.textContent = u._km ? u._km.toFixed(2)+' km away' : '';
+      sheetAvatar.textContent = u.username.slice(0,2).toUpperCase();
+      sheet.hidden = false;
+    }
+
+    closeBtn.addEventListener('click', () => { sheet.hidden = true; });
+    callBtn.addEventListener('click', () => {
+      sheet.hidden = true;
+      if (selectedUser) phoneShowView('phone-calls');
+    });
+    msgBtn.addEventListener('click', () => {
+      sheet.hidden = true;
+      if (selectedUser && window.FeltoraPhone) window.FeltoraPhone.openChat(selectedUser.username);
+    });
+    rideBtn.addEventListener('click', () => {
+      if (!selectedUser) return;
+      localStorage.setItem('feltora-ride-dest', JSON.stringify({lat:selectedUser.lat,lng:selectedUser.lng,name:selectedUser.username}));
+      window.open('uber://?action=setPickup&pickup=my_location&dropoff[latitude]='+selectedUser.lat+'&dropoff[longitude]='+selectedUser.lng+'&dropoff[nickname]='+encodeURIComponent(selectedUser.username), '_blank');
+      sheet.hidden = true;
+    });
+
+    locateBtn.addEventListener('click', () => {
+      if (!navigator.geolocation) { statusEl.textContent = 'Geolocation not supported'; return; }
+      statusEl.textContent = 'Locating…';
+      navigator.geolocation.getCurrentPosition(pos => {
+        myPos = {lat: pos.coords.latitude, lng: pos.coords.longitude};
+        statusEl.textContent = 'Scanning…';
+        const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
+        if (me && typeof fbSet === 'function') fbSet('/radar/'+me, {lat:myPos.lat,lng:myPos.lng,ts:Date.now()});
+        if (me && typeof fbGet === 'function') fbGet('/radar').then(data => {
+          nearbyUsers = [];
+          if (data) Object.entries(data).forEach(function(entry) {
+            const uname = entry[0], udata = entry[1];
+            if (uname === me || !udata.lat) return;
+            const km = haversine(myPos.lat,myPos.lng,udata.lat,udata.lng);
+            if (km > 50) return;
+            const pos2 = latLngToXY(udata.lat,udata.lng,myPos.lat,myPos.lng);
+            nearbyUsers.push({username:uname,lat:udata.lat,lng:udata.lng,_km:km,_x:pos2.x,_y:pos2.y});
+          });
+          statusEl.textContent = nearbyUsers.length ? nearbyUsers.length+' player(s) nearby' : 'No players nearby';
+          renderBlipList();
+        });
+      }, function() { statusEl.textContent = 'Location denied'; });
+    });
+
+    const obs = new MutationObserver(function() {
+      if (!view.hidden && !animId) animate();
+      if (view.hidden && animId) { cancelAnimationFrame(animId); animId = null; }
+    });
+    obs.observe(view, {attributes:true, attributeFilter:['hidden']});
+    if (!view.hidden) animate();
+  }
+
+  function initTerminal() {
+    const STORE_KEY = 'feltora-terminal-v1';
+    const ATTACKS = {
+      ping:       {name:'Ping Flood',  defDmg:5,  xpDrain:0,  xpCost:0,   msg:'Flooding target with ICMP packets…'},
+      inject:     {name:'SQL Inject',  defDmg:0,  xpDrain:10, xpCost:30,  msg:'Injecting malicious queries…'},
+      bruteforce: {name:'Brute Force', defDmg:15, xpDrain:0,  xpCost:60,  msg:'Cycling through 10M password combos…'},
+      ransomware: {name:'Ransomware',  defDmg:0,  xpDrain:0,  xpCost:150, cosmetic:true, msg:'Encrypting target cosmetics…'},
+      rootkit:    {name:'Rootkit',     defDmg:0,  xpDrain:0,  xpCost:40,  spy:true, msg:'Installing persistent rootkit…'},
+      ddos:       {name:'DDoS',        defDmg:20, xpDrain:0,  xpCost:100, msg:'Launching distributed flood…'}
+    };
+    const DEFENSES = {
+      firewall: {name:'Firewall',    defBonus:5,  xpCost:50},
+      proxy:    {name:'Proxy Chain', deflect:0.3, xpCost:80},
+      honeypot: {name:'Honeypot',    trap:true,   xpCost:120},
+      encrypt:  {name:'Encrypt All', defBonus:10, xpCost:200}
+    };
+
+    function loadStats() {
+      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'guest';
+      const raw = localStorage.getItem(STORE_KEY+'_'+me);
+      return raw ? JSON.parse(raw) : {atk:10,def:10,xp:0,level:1,credits:0,tools:[],upgrades:[],log:[]};
+    }
+    function saveStats(s) {
+      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'guest';
+      localStorage.setItem(STORE_KEY+'_'+me, JSON.stringify(s));
+    }
+
+    const screen    = document.getElementById('terminal-screen');
+    const atkEl     = document.getElementById('term-atk');
+    const defEl     = document.getElementById('term-def');
+    const xpEl      = document.getElementById('term-xp');
+    const credEl    = document.getElementById('term-credits');
+    const lvlBadge  = document.getElementById('terminal-level-badge');
+    const logList   = document.getElementById('term-log-list');
+    const targetsEl = document.getElementById('term-targets');
+    if (!screen) return;
+
+    let stats = loadStats();
+    let selectedTool = 'ping';
+
+    function refreshUI() {
+      atkEl.textContent  = stats.atk;
+      defEl.textContent  = stats.def;
+      xpEl.textContent   = stats.xp;
+      credEl.textContent = stats.credits;
+      lvlBadge.textContent = 'LVL '+stats.level;
+    }
+
+    function print(msg, cls) {
+      const line = document.createElement('div');
+      line.className = 'term-line'+(cls ? ' '+cls : '');
+      line.textContent = '> '+msg;
+      screen.appendChild(line);
+      screen.scrollTop = screen.scrollHeight;
+    }
+
+    function addLog(entry) {
+      stats.log.unshift({ts:Date.now(), msg:entry});
+      if (stats.log.length > 50) stats.log.pop();
+      saveStats(stats);
+      renderLog();
+    }
+
+    function renderLog() {
+      logList.innerHTML = '';
+      stats.log.forEach(function(e) {
+        const d = document.createElement('div');
+        d.className = 'term-log-entry';
+        d.textContent = new Date(e.ts).toLocaleTimeString()+' — '+e.msg;
+        logList.appendChild(d);
+      });
+    }
+
+    function loadTargets() {
+      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
+      targetsEl.innerHTML = '<span class="term-hint">Loading online players…</span>';
+      if (typeof fbGet !== 'function') { targetsEl.innerHTML = '<span class="term-hint">Firebase unavailable</span>'; return; }
+      fbGet('/online').then(function(data) {
+        targetsEl.innerHTML = '';
+        if (!data) { targetsEl.innerHTML = '<span class="term-hint">No targets online</span>'; return; }
+        Object.keys(data).filter(function(u) { return u !== me; }).forEach(function(uname) {
+          const btn = document.createElement('button');
+          btn.className = 'term-target-btn';
+          btn.innerHTML = '<span class="term-target-name">'+uname+'</span><span class="term-target-launch">Launch</span>';
+          btn.addEventListener('click', function() { launchAttack(uname); });
+          targetsEl.appendChild(btn);
+        });
+        if (!targetsEl.children.length) targetsEl.innerHTML = '<span class="term-hint">No other targets online</span>';
+      });
+    }
+
+    function launchAttack(target) {
+      const atk = ATTACKS[selectedTool];
+      if (!atk) return;
+      if (stats.xp < atk.xpCost) { print('Insufficient XP for '+atk.name, 'term-err'); return; }
+      stats.xp -= atk.xpCost;
+      print(atk.msg, 'term-info');
+      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : 'unknown';
+      if (typeof fbPush === 'function') fbPush('/hacks/'+target, {from:me, tool:selectedTool, ts:Date.now()});
+      setTimeout(function() {
+        const earned = Math.max(10, (atk.defDmg||0) + (atk.xpDrain||0));
+        print('Attack on '+target+' delivered. +'+earned+' XP earned.', 'term-ok');
+        stats.xp += earned;
+        stats.level = Math.floor(stats.xp / 100) + 1;
+        saveStats(stats); refreshUI();
+        addLog('Attacked '+target+' with '+atk.name);
+      }, 1800);
+    }
+
+    function listenIncoming() {
+      const me = window.FeltoraAuth && FeltoraAuth.getUsername ? FeltoraAuth.getUsername() : null;
+      if (!me || typeof fbListen !== 'function') return;
+      fbListen('/hacks/'+me, function(snap) {
+        if (!snap) return;
+        const entries = Object.values(snap);
+        const latest = entries[entries.length-1];
+        if (!latest || Date.now()-latest.ts > 10000) return;
+        const atk = ATTACKS[latest.tool] || {name:latest.tool, defDmg:5};
+        let dmg = atk.defDmg || 0;
+        if (stats.upgrades.includes('firewall')) dmg = Math.max(0, dmg-5);
+        if (stats.upgrades.includes('encrypt'))  dmg = Math.max(0, dmg-10);
+        if (stats.upgrades.includes('proxy') && Math.random()<0.3) {
+          print('Proxy deflected attack from '+latest.from+'!', 'term-ok');
+        } else {
+          stats.def = Math.max(0, stats.def - dmg);
+          if (atk.xpDrain) stats.xp = Math.max(0, stats.xp - atk.xpDrain);
+          saveStats(stats); refreshUI();
+          print('INCOMING: '+latest.from+' used '+atk.name+' on you! -'+dmg+' DEF', 'term-err');
+          addLog('Attacked by '+latest.from+' with '+atk.name);
+          showToast('⚠ '+latest.from+' is hacking you!');
+          if (stats.upgrades.includes('honeypot') && typeof fbPush === 'function') {
+            fbPush('/hacks/'+latest.from, {from:me, tool:'honeypot', ts:Date.now()});
+            print('Honeypot triggered — counter-attack sent!', 'term-ok');
+          }
+        }
+      });
+    }
+
+    document.querySelectorAll('.term-tab').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        document.querySelectorAll('.term-tab').forEach(function(b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        const tab = btn.dataset.termTab;
+        document.querySelectorAll('.term-panel').forEach(function(p) { p.hidden = true; });
+        const panel = document.getElementById('term-panel-'+tab);
+        if (panel) panel.hidden = false;
+        if (tab === 'attack') loadTargets();
+        if (tab === 'log') renderLog();
+      });
+    });
+
+    document.querySelectorAll('.term-tool-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        document.querySelectorAll('.term-tool-btn').forEach(function(b) { b.classList.remove('selected'); });
+        btn.classList.add('selected');
+        selectedTool = btn.dataset.tool;
+        print('Tool selected: '+(ATTACKS[selectedTool] ? ATTACKS[selectedTool].name : selectedTool));
+      });
+    });
+
+    document.querySelectorAll('.term-upgrade-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const key = btn.dataset.upgrade;
+        const def = DEFENSES[key];
+        if (!def) return;
+        if (stats.upgrades.includes(key)) { print(def.name+' already installed.', 'term-info'); return; }
+        if (stats.xp < def.xpCost) { print('Need '+def.xpCost+' XP for '+def.name, 'term-err'); return; }
+        stats.xp -= def.xpCost;
+        stats.upgrades.push(key);
+        if (def.defBonus) stats.def += def.defBonus;
+        saveStats(stats); refreshUI();
+        print(def.name+' installed!', 'term-ok');
+        btn.classList.add('installed');
+        addLog('Installed '+def.name);
+      });
+    });
+
+    refreshUI();
+    print('FELTORA TERMINAL v1.0 — Story Mode Active');
+    print('All hacks are in-game only. No real systems affected.');
+    loadTargets();
+    listenIncoming();
+  }
 
   window.FeltoraPhone = {
     open: openGamePhone,

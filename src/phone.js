@@ -3162,6 +3162,8 @@
       if (artistName) artistName.textContent = t.artistName;
       if (seekBar) { seekBar.value=0; seekBar.max=30; }
       if (currentTimeEl) currentTimeEl.textContent = '0:00';
+      var durEl = document.getElementById('music-duration');
+      if (durEl) durEl.textContent = t.trackTimeMillis ? fmtTime(Math.round(t.trackTimeMillis/1000)) : '0:30';
       if (playerCard) playerCard.hidden = false;
       if (resultsEl) resultsEl.querySelectorAll('.music-result-row').forEach(function(r,i){ r.classList.toggle('active', i===idx); });
       audio = new Audio(t.previewUrl);
@@ -3185,37 +3187,43 @@
         if (playPauseBtn) playPauseBtn.textContent = '\u25b6';
       });
     }
-    function doSearch() {
-      var q = searchInput.value.trim(); if (!q) return;
-      setStatus('Searching for "' + q + '"\u2026');
+    function renderTrackList() {
+      if (!resultsEl) return;
+      if (!tracks.length) { setStatus('No previews found. Try another search.'); return; }
+      clearStatus();
+      resultsEl.innerHTML = tracks.map(function(t, i) {
+        var dur = t.trackTimeMillis ? fmtTime(Math.round(t.trackTimeMillis / 1000)) : '0:30';
+        return '<button class="music-result-row" data-idx="' + i + '">'
+          + '<img class="music-result-art" src="' + escapePhoneHtml(t.artworkUrl60 || t.artworkUrl100) + '" alt="" loading="lazy">'
+          + '<div class="music-result-info"><strong>' + escapePhoneHtml(t.trackName) + '</strong>'
+          + '<span>' + escapePhoneHtml(t.artistName) + '</span></div>'
+          + '<span class="music-result-dur">' + dur + '</span></button>';
+      }).join('');
+    }
+    function fetchTracks(term) {
+      var q = term || 'top hits';
+      setStatus('Loading\u2026');
       if (resultsEl) resultsEl.innerHTML = '<div class="music-loading">\u23f3 Loading\u2026</div>';
       if (playerCard) playerCard.hidden = true;
       stopAudio();
-      fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&media=music&limit=20&entity=song')
-        .then(function(r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.json();
-        })
+      fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(q) + '&media=music&limit=50&entity=song')
+        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function(data) {
           tracks = (data.results || []).filter(function(t) { return t.previewUrl; });
           if (resultsEl) resultsEl.innerHTML = '';
-          if (!tracks.length) {
-            setStatus('No results with previews for "' + q + '". Try another search.');
-            return;
-          }
-          clearStatus();
-          resultsEl.innerHTML = tracks.map(function(t, i) {
-            return '<button class="music-result-row" data-idx="' + i + '">'
-              + '<img class="music-result-art" src="' + escapePhoneHtml(t.artworkUrl60 || t.artworkUrl100) + '" alt="" loading="lazy">'
-              + '<div class="music-result-info"><strong>' + escapePhoneHtml(t.trackName) + '</strong><span>' + escapePhoneHtml(t.artistName) + '</span></div>'
-              + '<span class="music-result-play">\u25b6</span></button>';
-          }).join('');
+          renderTrackList();
         })
         .catch(function(err) {
           if (resultsEl) resultsEl.innerHTML = '';
-          setStatus('Search failed: ' + (err.message || 'check your connection and try again.'));
+          setStatus('Could not load: ' + (err.message || 'check your connection.'));
         });
     }
+    function doSearch() {
+      var q = searchInput.value.trim();
+      fetchTracks(q || 'top hits');
+    }
+    // load top hits automatically on first open
+    fetchTracks('top hits 2024');
     searchBtn.addEventListener('click', doSearch);
     searchInput.addEventListener('keydown', function(e){ if(e.key==='Enter') doSearch(); });
     if (resultsEl) resultsEl.addEventListener('click', function(e) {
@@ -4162,11 +4170,8 @@
         return;
       }
       var target = kind + ':' + conversationId;
+      setActiveChatComposer(target);
       inspectChatAttachment(file).then(function(attachment) {
-        if (activeChatComposer !== target) {
-          URL.revokeObjectURL(attachment.previewUrl);
-          return;
-        }
         clearPendingChatAttachment();
         pendingChatAttachment = Object.assign(attachment, { target: target, uploaded: null, uploading: false });
         showPendingChatAttachment(target);

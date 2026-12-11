@@ -1133,8 +1133,10 @@
     setActiveChatComposer('dm:' + friendId);
     var contacts = document.getElementById('phone-contacts-list');
     var contactsLayout = document.getElementById('phone-contacts-layout');
+    var contactsAdd = document.querySelector('#phone-contacts .phone-contacts-add');
     if (contacts) contacts.style.display = 'none';
     if (contactsLayout) contactsLayout.style.display = 'none';
+    if (contactsAdd) contactsAdd.style.display = 'none';
     chatView.style.display = 'flex';
 
     // close previous listener
@@ -3134,7 +3136,7 @@
     var seekBar     = document.getElementById('music-seek');
     var currentTimeEl = document.getElementById('music-current-time');
     if (!searchInput || !searchBtn) return;
-    var tracks = [], currentIdx = 0, audio = null, rafSeek = null;
+    var tracks = [], currentIdx = 0, audio = null, rafSeek = null, initialized = false;
     function fmtTime(s) { var m = Math.floor(s/60); return m+':'+(Math.floor(s%60)<10?'0':'')+Math.floor(s%60); }
     function setStatus(msg) {
       if (!statusMsg) return;
@@ -3223,7 +3225,16 @@
       fetchTracks(q || 'top hits');
     }
     // load top hits automatically on first open
-    fetchTracks('top hits 2024');
+    var musicView = document.getElementById('phone-music');
+    if (musicView) {
+      var musicObserver = new MutationObserver(function() {
+        if (musicView.classList.contains('active') && !initialized) {
+          initialized = true;
+          fetchTracks('top hits 2024');
+        }
+      });
+      musicObserver.observe(musicView, { attributes: true, attributeFilter: ['class'] });
+    }
     searchBtn.addEventListener('click', doSearch);
     searchInput.addEventListener('keydown', function(e){ if(e.key==='Enter') doSearch(); });
     if (resultsEl) resultsEl.addEventListener('click', function(e) {
@@ -3604,12 +3615,11 @@
   }
 
   function initCalls() {
+    function getCallsContactsList() { return document.getElementById('calls-contacts-list'); }
     var contactsList = getCallsContactsList();
     var callsActive  = document.getElementById('calls-active');
     var incomingOverlay = document.getElementById('incoming-call-overlay');
     if (!contactsList) return;
-
-    function getCallsContactsList() { return document.getElementById('calls-contacts-list'); }
 
     function fmtCallTime(s) {
       var m=Math.floor(s/60); return m+':'+(s%60<10?'0':'')+s%60;
@@ -3952,6 +3962,7 @@
       if (back) phoneNavigateBack(back.dataset.back || 'home');
       if (messageThread) {
         phoneShowView('contacts');
+        renderContacts();
         renderChat(messageThread.dataset.friend);
       }
       if (cameraStart) void startPhoneCamera();
@@ -4002,8 +4013,15 @@
         if (tabId === 'feed') phoneRenderFeed();
         if (tabId === 'profile') phoneUpdateProfile();
       }
-      if (callBtn) mockCall(callBtn.dataset.friend);
-      if (msgBtn)  renderChat(msgBtn.dataset.friend);
+      if (callBtn) {
+        if (window._feltoraCallsRender) window._feltoraCallsRender();
+        phoneShowView('calls');
+      }
+      if (msgBtn) {
+        phoneShowView('contacts');
+        renderContacts();
+        renderChat(msgBtn.dataset.friend);
+      }
       if (chatRetry) {
         var retryChat = document.getElementById('phone-chat-view');
         if (retryChat && retryChat.dataset.friend) renderChat(retryChat.dataset.friend, true);
@@ -4027,9 +4045,12 @@
         var cv = document.getElementById('phone-chat-view');
         var cl = document.getElementById('phone-contacts-list');
         var cLayout = document.getElementById('phone-contacts-layout');
+        var cAdd = document.querySelector('#phone-contacts .phone-contacts-add');
         if (cv) cv.style.display = 'none';
         if (cl) cl.style.display = 'flex';
         if (cLayout) cLayout.style.display = 'flex';
+        if (cAdd) cAdd.style.display = '';
+        renderContacts();
         phoneNavigateBack('contacts');
       }
       if (sendBtn) {

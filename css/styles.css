@@ -6667,14 +6667,12 @@ h1 {
 .phone-app-grid.drag-active .phone-app-icon { cursor: grab; }
 
 /* ── App icon colours ────────────────────────────────────────────── */
-.pai-stopwatch { background: linear-gradient(135deg, #ff6b35, #c0392b); display:flex; align-items:center; justify-content:center; font-size:1.5rem; }
-.pai-stopwatch::before { content: '⏱'; }
-.pai-snake     { background: linear-gradient(135deg, #27ae60, #0d5c2e); display:flex; align-items:center; justify-content:center; font-size:1.4rem; }
-.pai-snake::before { content: '🐍'; }
-.pai-trivia    { background: linear-gradient(135deg, #8e44ad, #4a235a); display:flex; align-items:center; justify-content:center; font-size:1.4rem; }
-.pai-trivia::before { content: '🧠'; }
-.pai-calculator{ background: linear-gradient(135deg, #2c3e50, #1a252f); display:flex; align-items:center; justify-content:center; font-size:1.4rem; }
-.pai-calculator::before { content: '🔢'; }
+.pai-stopwatch { background: linear-gradient(135deg, #ff6b35, #c0392b); }
+.pai-snake     { background: linear-gradient(135deg, #27ae60, #0d5c2e); }
+.pai-trivia    { background: linear-gradient(135deg, #8e44ad, #4a235a); }
+.pai-calculator{ background: linear-gradient(135deg, #2c3e50, #1a252f); }
+.pai-vault     { background: linear-gradient(135deg, #f39c12, #8e5a02); }
+.pai-calls     { background: linear-gradient(135deg, #27ae60, #1a6b3c); }
 
 /* ── Music app (iTunes player) ───────────────────────────────────── */
 .phone-music-content { display:flex; flex-direction:column; flex:1; overflow-y:auto; padding:10px 12px; gap:10px; }
@@ -6703,8 +6701,10 @@ h1 {
 .music-result-info { flex:1; min-width:0; }
 .music-result-info strong { display:block; font-size:.72rem; color:#eef6f1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .music-result-info span { font-size:.62rem; color:rgba(255,255,255,0.45); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+.music-result-dur { font-size:.6rem; color:rgba(255,255,255,0.35); flex-shrink:0; font-variant-numeric:tabular-nums; }
 .music-result-play { color:var(--accent); font-size:.8rem; flex-shrink:0; }
 .music-status-msg { font-size:.7rem; color:rgba(255,255,255,0.4); text-align:center; padding:8px 0; }
+.music-loading { font-size:.72rem; color:rgba(255,255,255,0.35); text-align:center; padding:16px 0; }
 
 /* ── Snake d-pad (spread out) ────────────────────────────────────── */
 .snake-score-header { font-size:.7rem; color:var(--accent); }
@@ -6816,3 +6816,393 @@ h1 {
 
 /* ── Music loading state ─────────────────────────────────────────── */
 .music-loading { text-align:center; color:rgba(255,255,255,0.4); font-size:.75rem; padding:20px 0; }
+
+/* ================================================================
+   PHONE & MESSAGES — FIXES & DESIGN POLISH
+   ================================================================ */
+
+/* App icon emoji labels */
+.pai-stopwatch::after { content: '⏱'; font-size: 1.5rem; }
+.pai-snake::after     { content: '🐍'; font-size: 1.4rem; }
+.pai-trivia::after    { content: '🧠'; font-size: 1.4rem; }
+.pai-calculator::after{ content: '🔢'; font-size: 1.4rem; }
+.pai-vault::after     { content: '🔐'; font-size: 1.4rem; }
+.pai-calls::after     { content: '📞'; font-size: 1.4rem; }
+.pai-stopwatch, .pai-snake, .pai-trivia,
+.pai-calculator, .pai-vault, .pai-calls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Music result duration column */
+.music-result-dur {
+  font-size: .6rem;
+  color: rgba(255,255,255,0.35);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  min-width: 28px;
+  text-align: right;
+}
+.music-loading {
+  font-size: .72rem;
+  color: rgba(255,255,255,0.35);
+  text-align: center;
+  padding: 16px 0;
+}
+
+/* Calculator layout */
+.phone-calc-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  background: #000;
+  overflow: hidden;
+}
+.calc-display {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 12px 16px 8px;
+  min-height: 80px;
+  background: #000;
+  flex-shrink: 0;
+}
+.calc-expr {
+  font-size: .72rem;
+  color: rgba(255,255,255,0.35);
+  min-height: 1.2em;
+  word-break: break-all;
+  text-align: right;
+}
+.calc-result {
+  font-size: 2.4rem;
+  font-weight: 300;
+  color: #fff;
+  line-height: 1.1;
+  word-break: break-all;
+  text-align: right;
+}
+.calc-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: #222;
+  flex: 1;
+}
+.calc-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #333;
+  color: #fff;
+  font-size: 1.3rem;
+  font-weight: 400;
+  border: none;
+  cursor: pointer;
+  min-height: 56px;
+  transition: filter .1s;
+  -webkit-tap-highlight-color: transparent;
+}
+.calc-btn:active { filter: brightness(1.4); }
+.calc-fn  { background: #a5a5a5; color: #000; }
+.calc-op  { background: #ff9f0a; color: #fff; }
+.calc-eq  { background: #ff9f0a; color: #fff; }
+.calc-zero { grid-column: span 2; justify-content: flex-start; padding-left: 22px; }
+
+/* Contacts — hide add bar when chat is open */
+#phone-contacts:has(#phone-chat-view[style*="flex"]) .phone-contacts-add {
+  display: none;
+}
+
+/* Chat view improvements */
+.phone-chat-messages {
+  scroll-behavior: smooth;
+}
+.phone-msg-bubble {
+  font-size: 0.82rem;
+  line-height: 1.5;
+  padding: 9px 13px;
+  max-width: 100%;
+  word-break: break-word;
+}
+.phone-msg.mine .phone-msg-bubble {
+  background: var(--accent);
+  color: #050a08;
+  border-radius: 18px 18px 4px 18px;
+}
+.phone-msg.theirs .phone-msg-bubble {
+  background: rgba(255,255,255,0.13);
+  color: #fff;
+  border-radius: 18px 18px 18px 4px;
+}
+.phone-msg.cluster-middle .phone-msg-bubble {
+  border-radius: 10px;
+}
+/* Remove old ::after tail — use border-radius approach */
+.phone-msg.cluster-end.mine .phone-msg-bubble::after,
+.phone-msg.cluster-end.theirs .phone-msg-bubble::after { display: none; }
+
+/* Message inbox thread rows */
+.phone-message-thread {
+  border-radius: 14px;
+  transition: background .15s, border-color .15s;
+}
+.phone-message-thread:active { transform: scale(0.98); }
+
+/* FeltoraChat message bubbles */
+.fchat-msg-text {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  padding: 8px 11px;
+  border-radius: 14px 14px 14px 4px;
+}
+.fchat-msg.mine .fchat-msg-text {
+  background: rgba(0,240,168,0.18);
+  border-radius: 14px 14px 4px 14px;
+}
+.fchat-msg.cluster-end.theirs .fchat-msg-text::after,
+.fchat-msg.cluster-end.mine .fchat-msg-text::after { display: none; }
+
+/* Contacts list rows */
+.phone-contact-row {
+  border-radius: 12px;
+  transition: background .15s;
+}
+.phone-contact-row:hover { background: rgba(255,255,255,0.07); }
+
+/* Calls app */
+.calls-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  gap: 10px;
+  background: #050a08;
+}
+.calls-hint {
+  font-size: .68rem;
+  color: rgba(255,255,255,0.4);
+  line-height: 1.5;
+  margin: 0;
+  padding: 8px 0;
+}
+.calls-contacts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.calls-contact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 12px;
+  cursor: pointer;
+  color: #fff;
+  transition: background .15s, border-color .15s;
+}
+.calls-contact-row:hover { background: rgba(255,255,255,0.08); border-color: rgba(0,240,168,0.2); }
+.calls-contact-avatar {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #27ae60, #1a6b3c);
+  display: flex; align-items: center; justify-content: center;
+  font: 700 1rem/1 system-ui,sans-serif;
+  color: #fff;
+  flex-shrink: 0;
+}
+.calls-contact-name { flex: 1; font-size: .75rem; font-weight: 600; }
+.calls-call-icon { font-size: 1.1rem; }
+.calls-active {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 16px;
+  background: linear-gradient(160deg, #0d1f14, #050a08);
+  flex: 1;
+}
+.calls-avatar {
+  width: 72px; height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #27ae60, #1a6b3c);
+  display: flex; align-items: center; justify-content: center;
+  font: 700 2rem/1 system-ui,sans-serif;
+  color: #fff;
+  border: 2px solid rgba(0,240,168,0.3);
+  box-shadow: 0 0 24px rgba(0,240,168,0.15);
+}
+.calls-peer-name { font: 700 1.1rem/1 system-ui,sans-serif; color: #fff; }
+.calls-status { font-size: .72rem; color: rgba(255,255,255,0.5); }
+.calls-timer { font: 700 1.4rem/1 system-ui,sans-serif; color: var(--accent); font-variant-numeric: tabular-nums; }
+.calls-controls { display: flex; gap: 16px; margin-top: 8px; }
+.calls-ctrl-btn {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  border: none;
+  font-size: 1.4rem;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .15s, filter .15s;
+}
+.calls-ctrl-btn:active { transform: scale(0.92); }
+.calls-ctrl-btn.mute   { background: rgba(255,255,255,0.12); }
+.calls-ctrl-btn.end    { background: #ff3b30; }
+.calls-ctrl-btn.speaker{ background: rgba(255,255,255,0.12); }
+.calls-ctrl-btn.accept { background: #34c759; }
+.incoming-call-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.85);
+  backdrop-filter: blur(8px);
+}
+.incoming-call-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 24px;
+  background: linear-gradient(160deg, #0d1f14, #050a08);
+  border: 1px solid rgba(0,240,168,0.25);
+  border-radius: 20px;
+  min-width: 200px;
+  text-align: center;
+}
+.incoming-call-avatar {
+  width: 60px; height: 60px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #27ae60, #1a6b3c);
+  display: flex; align-items: center; justify-content: center;
+  font: 700 1.6rem/1 system-ui,sans-serif;
+  color: #fff;
+  border: 2px solid rgba(0,240,168,0.3);
+}
+.incoming-call-name { font: 700 1rem/1 system-ui,sans-serif; color: #fff; }
+.incoming-call-label { font-size: .68rem; color: rgba(255,255,255,0.45); }
+.incoming-call-actions { display: flex; gap: 20px; margin-top: 8px; }
+
+/* Vault app */
+.vault-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+  background: #050a08;
+}
+.vault-lock-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 20px;
+  flex: 1;
+}
+.vault-lock-icon { font-size: 3rem; }
+.vault-lock-title { font: 700 1.1rem/1 system-ui,sans-serif; color: #fff; }
+.vault-input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.06);
+  color: #fff;
+  font: 500 .85rem/1 system-ui,sans-serif;
+  outline: none;
+}
+.vault-input:focus { border-color: var(--accent); }
+.vault-btn {
+  width: 100%;
+  padding: 11px;
+  border-radius: 10px;
+  border: none;
+  font: 700 .82rem/1 system-ui,sans-serif;
+  cursor: pointer;
+  background: rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.7);
+}
+.vault-btn.primary { background: var(--accent); color: #050a08; }
+.vault-btn.danger  { background: rgba(255,59,48,0.15); color: #ff6b6b; border: 1px solid rgba(255,59,48,0.3); }
+.vault-btn.small   { width: auto; padding: 7px 14px; font-size: .72rem; }
+.vault-hint { font-size: .62rem; color: rgba(255,255,255,0.3); text-align: center; line-height: 1.5; }
+.vault-error { font-size: .65rem; color: #ff9a90; margin: 0; }
+.vault-unlocked {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+  padding: 10px 12px;
+  gap: 10px;
+}
+.vault-toolbar { display: flex; gap: 8px; }
+.vault-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  overflow-y: auto;
+}
+.vault-note-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 10px;
+  cursor: pointer;
+  color: #fff;
+  text-align: left;
+  transition: background .15s;
+}
+.vault-note-row:hover { background: rgba(255,255,255,0.08); }
+.vault-note-title { font-size: .75rem; font-weight: 600; }
+.vault-note-date  { font-size: .58rem; color: rgba(255,255,255,0.35); }
+.vault-empty { font-size: .7rem; color: rgba(255,255,255,0.3); text-align: center; padding: 20px 0; }
+.vault-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  overflow: hidden;
+}
+.vault-textarea {
+  flex: 1;
+  resize: none;
+  padding: 10px 12px;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.05);
+  color: #fff;
+  font: 400 .78rem/1.55 system-ui,sans-serif;
+  outline: none;
+  min-height: 120px;
+}
+.vault-textarea:focus { border-color: var(--accent); }
+.vault-editor-actions { display: flex; gap: 8px; }
+.vault-lock-indicator { font-size: .62rem; color: rgba(255,255,255,0.5); }
+
+/* Phone contacts add section */
+.phone-contacts-add {
+  flex-shrink: 0;
+}
+
+/* Smooth chat transition */
+#phone-chat-view {
+  background: #050a08;
+}
+
+/* Messages app empty state */
+.phone-inbox-empty p {
+  font-size: .72rem;
+  color: rgba(255,255,255,0.35);
+  line-height: 1.6;
+}

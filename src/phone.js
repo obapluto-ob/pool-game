@@ -3221,7 +3221,7 @@
       if (seekBar) { seekBar.value=0; seekBar.max=30; }
       if (currentTimeEl) currentTimeEl.textContent = '0:00';
       var durEl = document.getElementById('music-duration');
-      if (durEl) durEl.textContent = t.trackTimeMillis ? fmtTime(Math.round(t.trackTimeMillis/1000)) : '0:30';
+      if (durEl) durEl.textContent = '0:30';
       if (playerCard) playerCard.hidden = false;
       if (resultsEl) resultsEl.querySelectorAll('.music-result-row').forEach(function(r,i){ r.classList.toggle('active', i===idx); });
       audio = new Audio(t.previewUrl);
@@ -3250,7 +3250,7 @@
       if (!tracks.length) { setStatus('No previews found. Try another search.'); return; }
       clearStatus();
       resultsEl.innerHTML = tracks.map(function(t, i) {
-        var dur = t.trackTimeMillis ? fmtTime(Math.round(t.trackTimeMillis/1000)) : '0:30';
+        var dur = '0:30';
         return '<button class="music-result-row" data-idx="'+i+'">'
           +'<img class="music-result-art" src="'+escapePhoneHtml(t.artworkUrl60||t.artworkUrl100)+'" alt="" loading="lazy">'
           +'<div class="music-result-info"><strong>'+escapePhoneHtml(t.trackName)+'</strong>'
@@ -4698,6 +4698,10 @@
 
   function initTerminal() {
     const STORE_KEY = 'feltora-terminal-v2';
+    // bridge FeltoraFirebase methods to the bare names terminal uses
+    var fbGet    = window.FeltoraFirebase ? function(p) { return window.FeltoraFirebase.get(p); } : null;
+    var fbPush   = window.FeltoraFirebase ? function(p, d) { return window.FeltoraFirebase.push(p, d); } : null;
+    var fbListen = window.FeltoraFirebase ? function(p, cb) { return window.FeltoraFirebase.listen(p, cb); } : null;
     const ATTACKS = {
       ping:       {name:'Ping Flood',  defDmg:5,  xpDrain:0,  xpCost:0,   creditReward:2,  msg:'Flooding target with ICMP packets…'},
       inject:     {name:'SQL Inject',  defDmg:0,  xpDrain:10, xpCost:30,  creditReward:5,  msg:'Injecting malicious queries…'},

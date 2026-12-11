@@ -3838,6 +3838,7 @@ h1 {
   display: none;
   flex-direction: column;
   overflow: hidden;
+  background: #050a08;
 }
 .phone-view.active { display: flex; }
 
